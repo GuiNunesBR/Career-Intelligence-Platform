@@ -1,5 +1,5 @@
 import assert from 'assert';
-import { atsCheck, buildCvHtml, renderPdf } from '../server/services/cv-render.service.js';
+import { atsCheck, buildCvHtml, closePdfBrowser, renderPdf } from '../server/services/cv-render.service.js';
 import type { TailoredCV, UserCareerLake } from '../src/shared/types.js';
 
 // Round trip of the ATS CV export: build the HTML, render it with Puppeteer and read the PDF
@@ -96,4 +96,10 @@ export async function runCvPdfTests() {
   assert.deepStrictEqual(ats.keywordsYouHave, [{ keyword: 'Playwright', inCv: true }]);
   assert.deepStrictEqual(ats.keywordsMissingFromLake, ['Kubernetes']);
   assert.strictEqual(ats.keywordCoverage, 100);
+
+  console.log('  - Browser recovers cleanly after close/disconnect');
+  await closePdfBrowser();
+  const pdfAfterRestart = await renderPdf(buildCvHtml(CV, LAKE, 'Fallback'));
+  assert.strictEqual(pdfAfterRestart.subarray(0, 5).toString('latin1'), '%PDF-');
+  await closePdfBrowser();
 }

@@ -109,14 +109,34 @@ let browserPromise: Promise<Browser> | null = null;
 async function getBrowser(): Promise<Browser> {
   if (!browserPromise) {
     const puppeteer = (await import('puppeteer')).default;
-    browserPromise = puppeteer
+    const launchPromise = puppeteer
       .launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] })
+      .then((browser) => {
+        browser.on('disconnected', () => {
+          if (browserPromise === launchPromise) browserPromise = null;
+        });
+        return browser;
+      })
       .catch((err) => {
-        browserPromise = null;
+        if (browserPromise === launchPromise) browserPromise = null;
         throw new Error(`Não foi possível iniciar o gerador de PDF (Chrome/Puppeteer): ${err.message}`);
       });
+    browserPromise = launchPromise;
   }
   return browserPromise;
+}
+
+/** Closes the cached headless Chrome instance (used on graceful shutdown and tests). */
+export async function closePdfBrowser(): Promise<void> {
+  const pending = browserPromise;
+  browserPromise = null;
+  if (!pending) return;
+  try {
+    const browser = await pending;
+    await browser.close();
+  } catch {
+    // Ignore errors if Chrome already exited
+  }
 }
 
 export async function renderPdf(html: string): Promise<Buffer> {
