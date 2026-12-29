@@ -51,6 +51,10 @@ export interface ICareerLakeRepository {
   deleteProject(userId: string, id: string): Promise<boolean>;
   deleteSkill(userId: string, id: string): Promise<boolean>;
   deleteEvidence(userId: string, id: string): Promise<boolean>;
+  updateExperience(userId: string, id: string, updates: Partial<Omit<Experience, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>): Promise<Experience | null>;
+  updateProject(userId: string, id: string, updates: Partial<Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>): Promise<Project | null>;
+  updateSkill(userId: string, id: string, updates: Partial<Omit<Skill, 'id' | 'userId'>>): Promise<Skill | null>;
+  updateEvidence(userId: string, id: string, updates: Partial<Omit<Evidence, 'id' | 'userId' | 'createdAt'>>): Promise<Evidence | null>;
   importResume(userId: string, payload: ResumeImportPayload): Promise<ResumeImportResult>;
 }
 

@@ -20,9 +20,13 @@ import {
   RegisterSchema,
   CareerProfileUpdateSchema,
   ExperienceCreateSchema,
+  ExperienceUpdateSchema,
   ProjectCreateSchema,
+  ProjectUpdateSchema,
   SkillCreateSchema,
+  SkillUpdateSchema,
   EvidenceCreateSchema,
+  EvidenceUpdateSchema,
   JobParseSchema,
   SearchAgentCreateSchema,
   SearchPromptSchema,
@@ -213,6 +217,74 @@ apiRouter.post(
     try {
       const evidence = await careerLakeService.addEvidence(req.user!.id, req.body);
       res.status(201).json({ evidence });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+apiRouter.put(
+  '/lake/experience/:id',
+  authMiddleware,
+  validateBody(ExperienceUpdateSchema),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const experience = await careerLakeService.updateExperience(req.user!.id, req.params.id, req.body);
+      if (!experience) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Experiência não encontrada.' } });
+      }
+      res.json({ experience });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+apiRouter.put(
+  '/lake/project/:id',
+  authMiddleware,
+  validateBody(ProjectUpdateSchema),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const project = await careerLakeService.updateProject(req.user!.id, req.params.id, req.body);
+      if (!project) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Projeto não encontrado.' } });
+      }
+      res.json({ project });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+apiRouter.put(
+  '/lake/skill/:id',
+  authMiddleware,
+  validateBody(SkillUpdateSchema),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const skill = await careerLakeService.updateSkill(req.user!.id, req.params.id, req.body);
+      if (!skill) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Competência não encontrada.' } });
+      }
+      res.json({ skill });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+apiRouter.put(
+  '/lake/evidence/:id',
+  authMiddleware,
+  validateBody(EvidenceUpdateSchema),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const evidence = await careerLakeService.updateEvidence(req.user!.id, req.params.id, req.body);
+      if (!evidence) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Evidência não encontrada.' } });
+      }
+      res.json({ evidence });
     } catch (err) {
       next(err);
     }

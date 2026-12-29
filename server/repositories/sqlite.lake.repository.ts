@@ -211,6 +211,105 @@ export class SqliteCareerLakeRepository implements ICareerLakeRepository {
     return deleted.length > 0;
   }
 
+  async updateExperience(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Experience, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>
+  ): Promise<Experience | null> {
+    const setData: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    if (updates.company !== undefined) setData.company = updates.company;
+    if (updates.title !== undefined) setData.title = updates.title;
+    if (updates.startDate !== undefined) setData.startDate = updates.startDate;
+    if (updates.endDate !== undefined) setData.endDate = updates.endDate || null;
+    if (updates.isCurrent !== undefined) setData.isCurrent = updates.isCurrent;
+    if (updates.employmentType !== undefined) setData.employmentType = updates.employmentType;
+    if (updates.domain !== undefined) setData.domain = updates.domain;
+    if (updates.location !== undefined) setData.location = updates.location;
+    if (updates.description !== undefined) setData.description = updates.description;
+
+    const [updated] = await db
+      .update(experiences)
+      .set(setData)
+      .where(and(eq(experiences.userId, userId), eq(experiences.id, id)))
+      .returning();
+    return updated ? toExperience(updated) : null;
+  }
+
+  async updateProject(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>
+  ): Promise<Project | null> {
+    const setData: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    if (updates.experienceId !== undefined) setData.experienceId = updates.experienceId || null;
+    if (updates.name !== undefined) setData.name = updates.name;
+    if (updates.description !== undefined) setData.description = updates.description;
+    if (updates.domain !== undefined) setData.domain = updates.domain;
+    if (updates.scope !== undefined) setData.scope = updates.scope;
+    if (updates.technologies !== undefined) setData.technologies = updates.technologies;
+    if (updates.metrics !== undefined) setData.metrics = updates.metrics || null;
+
+    const [updated] = await db
+      .update(projects)
+      .set(setData)
+      .where(and(eq(projects.userId, userId), eq(projects.id, id)))
+      .returning();
+    return updated ? toProject(updated) : null;
+  }
+
+  async updateSkill(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Skill, 'id' | 'userId'>>
+  ): Promise<Skill | null> {
+    const setData: Record<string, unknown> = {};
+    if (updates.name !== undefined) setData.name = updates.name;
+    if (updates.category !== undefined) setData.category = updates.category;
+    if (updates.proficiency !== undefined) setData.proficiency = updates.proficiency;
+    if (updates.yearsExperience !== undefined) setData.yearsExperience = updates.yearsExperience;
+
+    if (Object.keys(setData).length === 0) {
+      const rows = await db.select().from(skills).where(and(eq(skills.userId, userId), eq(skills.id, id))).limit(1);
+      return rows.length ? toSkill(rows[0]) : null;
+    }
+
+    const [updated] = await db
+      .update(skills)
+      .set(setData)
+      .where(and(eq(skills.userId, userId), eq(skills.id, id)))
+      .returning();
+    return updated ? toSkill(updated) : null;
+  }
+
+  async updateEvidence(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Evidence, 'id' | 'userId' | 'createdAt'>>
+  ): Promise<Evidence | null> {
+    const setData: Record<string, unknown> = {};
+    if (updates.experienceId !== undefined) setData.experienceId = updates.experienceId || null;
+    if (updates.projectId !== undefined) setData.projectId = updates.projectId || null;
+    if (updates.type !== undefined) setData.type = updates.type;
+    if (updates.statement !== undefined) setData.statement = updates.statement;
+    if (updates.metric !== undefined) setData.metric = updates.metric || null;
+    if (updates.source !== undefined) setData.source = updates.source;
+    if (updates.confidence !== undefined) setData.confidence = updates.confidence;
+    if (updates.domainTag !== undefined) setData.domainTag = updates.domainTag || null;
+    if (updates.tools !== undefined) setData.tools = updates.tools || null;
+
+    if (Object.keys(setData).length === 0) {
+      const rows = await db.select().from(evidences).where(and(eq(evidences.userId, userId), eq(evidences.id, id))).limit(1);
+      return rows.length ? toEvidence(rows[0]) : null;
+    }
+
+    const [updated] = await db
+      .update(evidences)
+      .set(setData)
+      .where(and(eq(evidences.userId, userId), eq(evidences.id, id)))
+      .returning();
+    return updated ? toEvidence(updated) : null;
+  }
+
   /**
    * Merges a CV import into the Lake: records that match an existing one (same company + title +
    * start month, same project/skill name) are updated in place and keep their ids; CV evidences of

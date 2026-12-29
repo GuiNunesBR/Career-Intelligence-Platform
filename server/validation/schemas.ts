@@ -12,6 +12,25 @@ export const RegisterSchema = z.object({
   role: z.string().optional(),
 });
 
+export const ContactInfoSchema = z.object({
+  fullName: z.string().optional(),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  linkedin: z.string().optional(),
+  otherLinks: z.array(z.string()).optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+  country: z.string().optional(),
+  availability: z.string().optional(),
+  driverLicense: z.string().optional(),
+});
+
+export const CertificationSchema = z.object({
+  name: z.string().min(1),
+  issuer: z.string().default(''),
+  year: z.string().default(''),
+});
+
 export const CareerProfileUpdateSchema = z.object({
   headline: z.string().optional(),
   summary: z.string().optional(),
@@ -28,6 +47,8 @@ export const CareerProfileUpdateSchema = z.object({
     year: z.string(),
     field: z.string(),
   })).optional(),
+  contact: ContactInfoSchema.optional(),
+  certifications: z.array(CertificationSchema).optional(),
 });
 
 // Unknown fields stay empty: the Lake must never be filled with placeholder values
@@ -43,6 +64,18 @@ export const ExperienceCreateSchema = z.object({
   description: z.string().default(''),
 });
 
+export const ExperienceUpdateSchema = z.object({
+  company: z.string().min(1).optional(),
+  title: z.string().min(1).optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().nullable().optional(),
+  isCurrent: z.boolean().optional(),
+  employmentType: z.enum(['full-time', 'part-time', 'contract', 'freelance']).optional(),
+  domain: z.string().optional(),
+  location: z.string().optional(),
+  description: z.string().optional(),
+});
+
 export const ProjectCreateSchema = z.object({
   experienceId: z.string().optional(),
   name: z.string().min(1, 'Project name is required'),
@@ -53,11 +86,28 @@ export const ProjectCreateSchema = z.object({
   metrics: z.string().optional(),
 });
 
+export const ProjectUpdateSchema = z.object({
+  experienceId: z.string().nullable().optional(),
+  name: z.string().min(1).optional(),
+  description: z.string().min(1).optional(),
+  domain: z.string().optional(),
+  scope: z.string().optional(),
+  technologies: z.array(z.string()).optional(),
+  metrics: z.string().nullable().optional(),
+});
+
 export const SkillCreateSchema = z.object({
   name: z.string().min(1, 'Skill name is required'),
   category: z.enum(['Functional', 'Domain', 'Technical', 'Leadership', 'Tool', 'Soft', 'Language']),
   proficiency: z.enum(['Fundamental', 'Competent', 'Advanced', 'Expert']),
   yearsExperience: z.number().nonnegative().default(0),
+});
+
+export const SkillUpdateSchema = z.object({
+  name: z.string().min(1).optional(),
+  category: z.enum(['Functional', 'Domain', 'Technical', 'Leadership', 'Tool', 'Soft', 'Language']).optional(),
+  proficiency: z.enum(['Fundamental', 'Competent', 'Advanced', 'Expert']).optional(),
+  yearsExperience: z.number().nonnegative().optional(),
 });
 
 export const EvidenceCreateSchema = z.object({
@@ -71,6 +121,18 @@ export const EvidenceCreateSchema = z.object({
   confidence: z.enum(['high', 'medium', 'low']),
   domainTag: z.string().optional(),
   tools: z.array(z.string()).optional(),
+});
+
+export const EvidenceUpdateSchema = z.object({
+  experienceId: z.string().nullable().optional(),
+  projectId: z.string().nullable().optional(),
+  type: z.enum(['direct', 'derived', 'transferable']).optional(),
+  statement: z.string().min(5).optional(),
+  metric: z.string().nullable().optional(),
+  source: z.string().min(1).optional(),
+  confidence: z.enum(['high', 'medium', 'low']).optional(),
+  domainTag: z.string().nullable().optional(),
+  tools: z.array(z.string()).nullable().optional(),
 });
 
 // Plans are bounded and cleaned by sanitizePlan (server/services/job-search.service.ts)

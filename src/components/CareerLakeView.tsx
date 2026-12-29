@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   UserCareerLake,
+  CareerProfile,
+  Certification,
   Experience,
   Project,
   Skill,
@@ -28,6 +30,11 @@ interface CareerLakeViewProps {
   onAddProject: (proj: Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onAddSkill: (skill: Omit<Skill, 'id' | 'userId'>) => Promise<void>;
   onAddEvidence: (ev: Omit<Evidence, 'id' | 'userId' | 'createdAt'>) => Promise<void>;
+  onUpdateProfile?: (updates: Partial<CareerProfile>) => Promise<void>;
+  onUpdateExperience?: (id: string, updates: Partial<Omit<Experience, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) => Promise<void>;
+  onUpdateProject?: (id: string, updates: Partial<Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) => Promise<void>;
+  onUpdateSkill?: (id: string, updates: Partial<Omit<Skill, 'id' | 'userId'>>) => Promise<void>;
+  onUpdateEvidence?: (id: string, updates: Partial<Omit<Evidence, 'id' | 'userId' | 'createdAt'>>) => Promise<void>;
   onRunAudit: () => void;
   onUploadCV?: (file: File) => Promise<void>;
   onDeleteRecord?: (entity: 'experience' | 'project' | 'skill' | 'evidence', id: string) => Promise<void>;
@@ -47,9 +54,14 @@ interface CareerLakeViewProps {
 export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
   lake,
   onAddExperience,
-
+  onAddProject,
   onAddSkill,
   onAddEvidence,
+  onUpdateProfile,
+  onUpdateExperience,
+  onUpdateProject,
+  onUpdateSkill,
+  onUpdateEvidence,
   onUploadCV,
   onDeleteRecord,
   importReport,
@@ -75,33 +87,174 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
   const [evidenceFilter, setEvidenceFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Modals state
+  // Modals state (create & edit)
   const [isEvidenceModalOpen, setIsEvidenceModalOpen] = useState(false);
+  const [editingEvidenceId, setEditingEvidenceId] = useState<string | null>(null);
   const [isExpModalOpen, setIsExpModalOpen] = useState(false);
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
   const [isSkillModalOpen, setIsSkillModalOpen] = useState(false);
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
+  const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
 
-  // New Evidence Form state
+  // Profile & Contact edit state
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profHeadline, setProfHeadline] = useState('');
+  const [profSummary, setProfSummary] = useState('');
+  const [profLocation, setProfLocation] = useState('');
+  const [profTargetRoles, setProfTargetRoles] = useState('');
+  const [profFullName, setProfFullName] = useState('');
+  const [profEmail, setProfEmail] = useState('');
+  const [profPhone, setProfPhone] = useState('');
+  const [profLinkedin, setProfLinkedin] = useState('');
+  const [profCity, setProfCity] = useState('');
+  const [profState, setProfState] = useState('');
+  const [profCountry, setProfCountry] = useState('');
+  const [profAvailability, setProfAvailability] = useState('');
+  const [profCertifications, setProfCertifications] = useState<Certification[]>([]);
+
+  // Evidence Form state
   const [newEvStatement, setNewEvStatement] = useState('');
   const [newEvMetric, setNewEvMetric] = useState('');
   const [newEvSource, setNewEvSource] = useState('');
   const [newEvType, setNewEvType] = useState<EvidenceType>('direct');
-  const [newEvConfidence] = useState<EvidenceConfidence>('high');
+  const [newEvConfidence, setNewEvConfidence] = useState<EvidenceConfidence>('high');
   const [newEvDomain, setNewEvDomain] = useState('');
   const [newEvExpId, setNewEvExpId] = useState('');
 
-  // New Experience Form state
+  // Experience Form state
   const [newExpCompany, setNewExpCompany] = useState('');
   const [newExpTitle, setNewExpTitle] = useState('');
   const [newExpDomain, setNewExpDomain] = useState('');
-  const [newExpLocation] = useState('');
+  const [newExpLocation, setNewExpLocation] = useState('');
   const [newExpStartDate, setNewExpStartDate] = useState('');
+  const [newExpEndDate, setNewExpEndDate] = useState('');
+  const [newExpIsCurrent, setNewExpIsCurrent] = useState(true);
   const [newExpDesc, setNewExpDesc] = useState('');
 
-  // New Skill Form state
+  // Skill Form state
   const [newSkillName, setNewSkillName] = useState('');
   const [newSkillCategory, setNewSkillCategory] = useState<any>('Functional');
   const [newSkillProficiency, setNewSkillProficiency] = useState<any>('Advanced');
   const [newSkillYears, setNewSkillYears] = useState(5);
+
+  // Project Form state
+  const [projName, setProjName] = useState('');
+  const [projDomain, setProjDomain] = useState('');
+  const [projScope, setProjScope] = useState('');
+  const [projDescription, setProjDescription] = useState('');
+  const [projMetrics, setProjMetrics] = useState('');
+  const [projTechnologies, setProjTechnologies] = useState('');
+
+  const startEditProfile = () => {
+    const p = lake.profile;
+    const c = p?.contact || {};
+    setProfHeadline(p?.headline || '');
+    setProfSummary(p?.summary || '');
+    setProfLocation(p?.location || '');
+    setProfTargetRoles((p?.targetRoles || []).join(', '));
+    setProfFullName(c.fullName || '');
+    setProfEmail(c.email || '');
+    setProfPhone(c.phone || '');
+    setProfLinkedin(c.linkedin || '');
+    setProfCity(c.city || '');
+    setProfState(c.state || '');
+    setProfCountry(c.country || '');
+    setProfAvailability(c.availability || '');
+    setProfCertifications(p?.certifications ? p.certifications.map((cert) => ({ ...cert })) : []);
+    setIsEditingProfile(true);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateProfile) return;
+    setIsSavingProfile(true);
+    try {
+      await onUpdateProfile({
+        headline: profHeadline.trim(),
+        summary: profSummary.trim(),
+        location: profLocation.trim(),
+        targetRoles: profTargetRoles
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        contact: {
+          ...(lake.profile?.contact || {}),
+          fullName: profFullName.trim() || undefined,
+          email: profEmail.trim() || undefined,
+          phone: profPhone.trim() || undefined,
+          linkedin: profLinkedin.trim() || undefined,
+          city: profCity.trim() || undefined,
+          state: profState.trim() || undefined,
+          country: profCountry.trim() || undefined,
+          availability: profAvailability.trim() || undefined,
+        },
+        certifications: profCertifications
+          .map((c) => ({ name: c.name.trim(), issuer: c.issuer.trim(), year: c.year.trim() }))
+          .filter((c) => c.name.length > 0),
+      });
+      setIsEditingProfile(false);
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const openEditEvidence = (ev: Evidence) => {
+    setEditingEvidenceId(ev.id);
+    setNewEvStatement(ev.statement);
+    setNewEvMetric(ev.metric || '');
+    setNewEvSource(ev.source);
+    setNewEvType(ev.type);
+    setNewEvConfidence(ev.confidence);
+    setNewEvDomain(ev.domainTag || '');
+    setNewEvExpId(ev.experienceId || '');
+    setIsEvidenceModalOpen(true);
+  };
+
+  const openEditExperience = (exp: Experience) => {
+    setEditingExpId(exp.id);
+    setNewExpCompany(exp.company);
+    setNewExpTitle(exp.title);
+    setNewExpDomain(exp.domain || '');
+    setNewExpLocation(exp.location || '');
+    setNewExpStartDate(exp.startDate || '');
+    setNewExpEndDate(exp.endDate || '');
+    setNewExpIsCurrent(Boolean(exp.isCurrent));
+    setNewExpDesc(exp.description || '');
+    setIsExpModalOpen(true);
+  };
+
+  const openEditSkill = (skill: Skill) => {
+    setEditingSkillId(skill.id);
+    setNewSkillName(skill.name);
+    setNewSkillCategory(skill.category);
+    setNewSkillProficiency(skill.proficiency);
+    setNewSkillYears(skill.yearsExperience);
+    setIsSkillModalOpen(true);
+  };
+
+  const openCreateProject = () => {
+    setEditingProjectId(null);
+    setProjName('');
+    setProjDomain('');
+    setProjScope('');
+    setProjDescription('');
+    setProjMetrics('');
+    setProjTechnologies('');
+    setIsProjectModalOpen(true);
+  };
+
+  const openEditProject = (proj: Project) => {
+    setEditingProjectId(proj.id);
+    setProjName(proj.name);
+    setProjDomain(proj.domain || '');
+    setProjScope(proj.scope || '');
+    setProjDescription(proj.description || '');
+    setProjMetrics(proj.metrics || '');
+    setProjTechnologies((proj.technologies || []).join(', '));
+    setIsProjectModalOpen(true);
+  };
 
   const filteredEvidences = (lake.evidences || []).filter((ev) => {
     const matchesFilter = evidenceFilter === 'all' || ev.type === evidenceFilter;
@@ -117,7 +270,7 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
     e.preventDefault();
     if (!newEvStatement.trim() || !newEvSource.trim()) return;
 
-    await onAddEvidence({
+    const payload = {
       statement: newEvStatement.trim(),
       metric: newEvMetric.trim() || undefined,
       source: newEvSource.trim(),
@@ -125,8 +278,15 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
       confidence: newEvConfidence,
       domainTag: newEvDomain.trim() || undefined,
       experienceId: newEvExpId || undefined,
-    });
+    };
 
+    if (editingEvidenceId && onUpdateEvidence) {
+      await onUpdateEvidence(editingEvidenceId, payload);
+    } else {
+      await onAddEvidence(payload);
+    }
+
+    setEditingEvidenceId(null);
     setNewEvStatement('');
     setNewEvMetric('');
     setNewEvSource('');
@@ -138,20 +298,30 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
     e.preventDefault();
     if (!newExpCompany.trim() || !newExpTitle.trim()) return;
 
-    // Only what the user typed: empty fields stay empty instead of getting placeholder values
-    await onAddExperience({
+    const payload = {
       company: newExpCompany.trim(),
       title: newExpTitle.trim(),
       domain: newExpDomain.trim(),
       location: newExpLocation.trim(),
       startDate: newExpStartDate,
-      isCurrent: true,
-      employmentType: 'full-time',
+      endDate: newExpIsCurrent ? undefined : newExpEndDate.trim() || undefined,
+      isCurrent: newExpIsCurrent,
+      employmentType: 'full-time' as const,
       description: newExpDesc.trim(),
-    });
+    };
 
+    if (editingExpId && onUpdateExperience) {
+      await onUpdateExperience(editingExpId, payload);
+    } else {
+      await onAddExperience(payload);
+    }
+
+    setEditingExpId(null);
     setNewExpCompany('');
     setNewExpTitle('');
+    setNewExpLocation('');
+    setNewExpEndDate('');
+    setNewExpIsCurrent(true);
     setNewExpDesc('');
     setIsExpModalOpen(false);
   };
@@ -160,15 +330,48 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
     e.preventDefault();
     if (!newSkillName.trim()) return;
 
-    await onAddSkill({
+    const payload = {
       name: newSkillName.trim(),
       category: newSkillCategory,
       proficiency: newSkillProficiency,
-      yearsExperience: Number(newSkillYears) || 3,
-    });
+      yearsExperience: Number(newSkillYears) || 0,
+    };
 
+    if (editingSkillId && onUpdateSkill) {
+      await onUpdateSkill(editingSkillId, payload);
+    } else {
+      await onAddSkill(payload);
+    }
+
+    setEditingSkillId(null);
     setNewSkillName('');
     setIsSkillModalOpen(false);
+  };
+
+  const handleSaveProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projName.trim() || !projDescription.trim()) return;
+    const technologies = projTechnologies
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const payload = {
+      name: projName.trim(),
+      domain: projDomain.trim() || 'Geral',
+      scope: projScope.trim() || 'Equipe',
+      description: projDescription.trim(),
+      metrics: projMetrics.trim() || undefined,
+      technologies: technologies.length ? technologies : ['N/A'],
+    };
+
+    if (editingProjectId && onUpdateProject) {
+      await onUpdateProject(editingProjectId, payload);
+    } else {
+      await onAddProject(payload);
+    }
+
+    setEditingProjectId(null);
+    setIsProjectModalOpen(false);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -443,15 +646,26 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
                           </div>
                         )}
                       </div>
-                      {onDeleteRecord && (
-                        <button
-                          onClick={() => confirmDelete('evidence', ev.id, ev.statement.slice(0, 60))}
-                          className="text-neutral-400 hover:text-red-600 transition-colors shrink-0"
-                          aria-label="Remover evidência"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {onUpdateEvidence && (
+                          <button
+                            onClick={() => openEditEvidence(ev)}
+                            className="text-neutral-400 hover:text-neutral-900 transition-colors"
+                            aria-label="Editar evidência"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {onDeleteRecord && (
+                          <button
+                            onClick={() => confirmDelete('evidence', ev.id, ev.statement.slice(0, 60))}
+                            className="text-neutral-400 hover:text-red-600 transition-colors"
+                            aria-label="Remover evidência"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Source & Provenance Line */}
@@ -482,7 +696,18 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
           <div className="flex justify-between items-center">
             <p className="text-xs text-neutral-500">Histórico profissional validado com cargos e responsabilidades.</p>
             <button
-              onClick={() => setIsExpModalOpen(true)}
+              onClick={() => {
+                setEditingExpId(null);
+                setNewExpCompany('');
+                setNewExpTitle('');
+                setNewExpDomain('');
+                setNewExpLocation('');
+                setNewExpStartDate('');
+                setNewExpEndDate('');
+                setNewExpIsCurrent(true);
+                setNewExpDesc('');
+                setIsExpModalOpen(true);
+              }}
               className="px-3 py-1.5 text-xs font-semibold text-white bg-neutral-900 rounded hover:bg-neutral-800 transition-colors flex items-center gap-1"
             >
               <Plus className="w-3 h-3" /> Adicionar Experiência
@@ -501,6 +726,15 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
                     </div>
                     <div className="flex flex-col items-end gap-2">
                       <div className="flex gap-2">
+                        {onUpdateExperience && (
+                          <button
+                            onClick={() => openEditExperience(exp)}
+                            className="text-neutral-400 hover:text-neutral-900 transition-colors"
+                            aria-label="Editar experiência"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => confirmDelete('experience', exp.id, `${exp.title} — ${exp.company}`)}
                           className="text-neutral-400 hover:text-red-600 transition-colors"
@@ -533,11 +767,28 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
       {/* TAB 3: PROJECTS */}
       {activeTab === 'projects' && (
         <div className="space-y-4">
-          <p className="text-xs text-neutral-500">Iniciativas, entregáveis e orçamentos executados.</p>
+          <div className="flex justify-between items-center">
+            <p className="text-xs text-neutral-500">Iniciativas, entregáveis e orçamentos executados.</p>
+            <button
+              onClick={openCreateProject}
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-neutral-900 rounded hover:bg-neutral-800 transition-colors flex items-center gap-1"
+            >
+              <Plus className="w-3 h-3" /> Adicionar Projeto
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {(lake.projects || []).map((proj) => (
               <div key={proj.id} className="bg-white border border-neutral-200 rounded-lg p-5 space-y-2 relative">
                 <div className="absolute top-4 right-4 flex gap-2">
+                  {onUpdateProject && (
+                    <button
+                      onClick={() => openEditProject(proj)}
+                      className="text-neutral-400 hover:text-neutral-900 transition-colors"
+                      aria-label="Editar projeto"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     onClick={() => confirmDelete('project', proj.id, proj.name)}
                     className="text-neutral-400 hover:text-red-600 transition-colors"
@@ -579,7 +830,11 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
           <div className="flex justify-between items-center">
             <p className="text-xs text-neutral-500">Competências verificadas contra evidências do Career Lake.</p>
             <button
-              onClick={() => setIsSkillModalOpen(true)}
+              onClick={() => {
+                setEditingSkillId(null);
+                setNewSkillName('');
+                setIsSkillModalOpen(true);
+              }}
               className="px-3 py-1.5 text-xs font-semibold text-white bg-neutral-900 rounded hover:bg-neutral-800 transition-colors flex items-center gap-1"
             >
               <Plus className="w-3 h-3" /> Adicionar Skill
@@ -614,6 +869,15 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex justify-end gap-2">
+                        {onUpdateSkill && (
+                          <button
+                            onClick={() => openEditSkill(skill)}
+                            className="text-neutral-400 hover:text-neutral-900 transition-colors"
+                            aria-label="Editar skill"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => confirmDelete('skill', skill.id, skill.name)}
                           className="text-neutral-400 hover:text-red-600 transition-colors"
@@ -692,80 +956,296 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
       {/* TAB 5: PROFILE */}
       {activeTab === 'profile' && (
         <div className="bg-white border border-neutral-200 rounded-lg p-6 space-y-6">
-          <div>
-            <h3 className="text-sm font-semibold text-neutral-900 uppercase tracking-wider mb-2">
-              Headline & Sumário Profissional
+          <div className="flex items-start justify-between gap-4">
+            <h3 className="text-sm font-semibold text-neutral-900 uppercase tracking-wider">
+              Headline, Contato & Certificações
             </h3>
-            <p className="text-base font-bold text-neutral-900">{lake?.profile?.headline || 'Perfil não preenchido'}</p>
-            <p className="text-xs text-neutral-700 mt-2 leading-relaxed">{lake?.profile?.summary || 'Nenhum sumário adicionado.'}</p>
+            {onUpdateProfile && !isEditingProfile && (
+              <button
+                onClick={startEditProfile}
+                className="px-3 py-1.5 text-xs font-medium text-neutral-700 bg-white border border-neutral-300 rounded hover:bg-neutral-50 flex items-center gap-1.5 shrink-0"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+                <span>Editar Perfil & Contato</span>
+              </button>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-neutral-100 text-xs">
-            <div>
-              <span className="text-neutral-500 font-medium">Localização:</span>
-              <p className="text-neutral-900 font-semibold mt-0.5">{lake?.profile?.location || 'Não informado'}</p>
-            </div>
-            <div>
-              <span className="text-neutral-500 font-medium">Cargos Alvo:</span>
-              <p className="text-neutral-900 font-semibold mt-0.5">{(lake?.profile?.targetRoles || []).join(', ')}</p>
-            </div>
-          </div>
-
-          {lake?.profile?.contact && (
-            <div className="pt-4 border-t border-neutral-100">
-              <h4 className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">Contato</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
-                {([
-                  ['Nome', lake.profile.contact.fullName],
-                  ['E-mail', lake.profile.contact.email],
-                  ['Telefone', lake.profile.contact.phone],
-                  ['LinkedIn', lake.profile.contact.linkedin],
-                  ['Cidade', [lake.profile.contact.city, lake.profile.contact.state, lake.profile.contact.country].filter(Boolean).join(', ')],
-                  ['Disponibilidade', lake.profile.contact.availability],
-                  ['Habilitação', lake.profile.contact.driverLicense],
-                  ['Outros links', (lake.profile.contact.otherLinks || []).join(', ')],
-                ] as Array<[string, string | undefined]>)
-                  .filter(([, value]) => value)
-                  .map(([label, value]) => (
-                    <div key={label}>
-                      <span className="text-neutral-500">{label}: </span>
-                      <span className="text-neutral-900 font-medium break-all">{value}</span>
-                    </div>
-                  ))}
+          {isEditingProfile ? (
+            <form onSubmit={handleSaveProfile} className="space-y-5 text-xs">
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-medium text-neutral-700 mb-1">Headline</label>
+                  <input
+                    type="text"
+                    value={profHeadline}
+                    onChange={(e) => setProfHeadline(e.target.value)}
+                    placeholder="Ex.: Engenheiro de Qualidade Sênior"
+                    className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-neutral-700 mb-1">Sumário Profissional</label>
+                  <textarea
+                    rows={3}
+                    value={profSummary}
+                    onChange={(e) => setProfSummary(e.target.value)}
+                    className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">Localização</label>
+                    <input
+                      type="text"
+                      value={profLocation}
+                      onChange={(e) => setProfLocation(e.target.value)}
+                      placeholder="Ex.: São Paulo, SP"
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">Cargos Alvo (separados por vírgula)</label>
+                    <input
+                      type="text"
+                      value={profTargetRoles}
+                      onChange={(e) => setProfTargetRoles(e.target.value)}
+                      placeholder="Ex.: Staff QA, QA Manager"
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
 
-          {(lake?.profile?.certifications || []).length > 0 && (
-            <div className="pt-4 border-t border-neutral-100">
-              <h4 className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">Certificações</h4>
-              <div className="space-y-1.5">
-                {(lake.profile.certifications || []).map((cert, idx) => (
-                  <div key={idx} className="text-xs flex justify-between">
-                    <span className="font-semibold text-neutral-900">
-                      {cert.name}{cert.issuer && <span className="font-normal text-neutral-500"> — {cert.issuer}</span>}
-                    </span>
-                    <span className="font-mono text-neutral-500">{cert.year}</span>
+              <div className="pt-4 border-t border-neutral-100 space-y-3">
+                <h4 className="font-semibold text-neutral-800 uppercase tracking-wider">Dados de Contato (usados no CV ATS)</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">Nome Completo</label>
+                    <input
+                      type="text"
+                      value={profFullName}
+                      onChange={(e) => setProfFullName(e.target.value)}
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">E-mail</label>
+                    <input
+                      type="email"
+                      value={profEmail}
+                      onChange={(e) => setProfEmail(e.target.value)}
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">Telefone</label>
+                    <input
+                      type="text"
+                      value={profPhone}
+                      onChange={(e) => setProfPhone(e.target.value)}
+                      placeholder="(11) 99999-9999"
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">LinkedIn</label>
+                    <input
+                      type="text"
+                      value={profLinkedin}
+                      onChange={(e) => setProfLinkedin(e.target.value)}
+                      placeholder="linkedin.com/in/seu-perfil"
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-neutral-700 mb-1">Cidade</label>
+                    <input
+                      type="text"
+                      value={profCity}
+                      onChange={(e) => setProfCity(e.target.value)}
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-medium text-neutral-700 mb-1">Estado</label>
+                      <input
+                        type="text"
+                        value={profState}
+                        onChange={(e) => setProfState(e.target.value)}
+                        placeholder="SP"
+                        className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-neutral-700 mb-1">País</label>
+                      <input
+                        type="text"
+                        value={profCountry}
+                        onChange={(e) => setProfCountry(e.target.value)}
+                        placeholder="Brasil"
+                        className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-medium text-neutral-700 mb-1">Disponibilidade</label>
+                    <input
+                      type="text"
+                      value={profAvailability}
+                      onChange={(e) => setProfAvailability(e.target.value)}
+                      placeholder="Ex.: Imediata / Remoto ou Híbrido"
+                      className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-neutral-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-semibold text-neutral-800 uppercase tracking-wider">Certificações</h4>
+                  <button
+                    type="button"
+                    onClick={() => setProfCertifications([...profCertifications, { name: '', issuer: '', year: '' }])}
+                    className="text-xs font-medium text-neutral-700 hover:text-neutral-900 flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" /> Adicionar Certificação
+                  </button>
+                </div>
+                {profCertifications.map((cert, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <input
+                      type="text"
+                      placeholder="Nome da certificação"
+                      value={cert.name}
+                      onChange={(e) =>
+                        setProfCertifications(profCertifications.map((c, i) => (i === idx ? { ...c, name: e.target.value } : c)))
+                      }
+                      className="col-span-5 p-1.5 border border-neutral-300 rounded outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Emissor"
+                      value={cert.issuer}
+                      onChange={(e) =>
+                        setProfCertifications(profCertifications.map((c, i) => (i === idx ? { ...c, issuer: e.target.value } : c)))
+                      }
+                      className="col-span-4 p-1.5 border border-neutral-300 rounded outline-none"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Ano"
+                      value={cert.year}
+                      onChange={(e) =>
+                        setProfCertifications(profCertifications.map((c, i) => (i === idx ? { ...c, year: e.target.value } : c)))
+                      }
+                      className="col-span-2 p-1.5 border border-neutral-300 rounded outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setProfCertifications(profCertifications.filter((_, i) => i !== idx))}
+                      className="col-span-1 text-neutral-400 hover:text-red-600 flex justify-center"
+                      aria-label="Remover certificação"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
 
-          <div className="pt-4 border-t border-neutral-100">
-            <h4 className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">Formação Acadêmica</h4>
-            <div className="space-y-2">
-              {(lake?.profile?.education || []).map((edu, idx) => (
-                <div key={idx} className="text-xs flex justify-between py-1">
-                  <div>
-                    <p className="font-semibold text-neutral-900">{edu.degree} — {edu.field}</p>
-                    <p className="text-neutral-500">{edu.institution}</p>
-                  </div>
-                  <span className="font-mono text-neutral-500">{edu.year}</span>
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingProfile(false)}
+                  className="px-3 py-1.5 border border-neutral-300 text-neutral-700 rounded hover:bg-neutral-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-4 py-1.5 bg-neutral-900 text-white rounded font-semibold hover:bg-neutral-800 disabled:opacity-50"
+                >
+                  {isSavingProfile ? 'Salvando...' : 'Salvar Perfil'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div>
+                <p className="text-base font-bold text-neutral-900">{lake?.profile?.headline || 'Perfil não preenchido'}</p>
+                <p className="text-xs text-neutral-700 mt-2 leading-relaxed">{lake?.profile?.summary || 'Nenhum sumário adicionado.'}</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-neutral-100 text-xs">
+                <div>
+                  <span className="text-neutral-500 font-medium">Localização:</span>
+                  <p className="text-neutral-900 font-semibold mt-0.5">{lake?.profile?.location || 'Não informado'}</p>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div>
+                  <span className="text-neutral-500 font-medium">Cargos Alvo:</span>
+                  <p className="text-neutral-900 font-semibold mt-0.5">{(lake?.profile?.targetRoles || []).join(', ')}</p>
+                </div>
+              </div>
+
+              {lake?.profile?.contact && (
+                <div className="pt-4 border-t border-neutral-100">
+                  <h4 className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">Contato</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-xs">
+                    {([
+                      ['Nome', lake.profile.contact.fullName],
+                      ['E-mail', lake.profile.contact.email],
+                      ['Telefone', lake.profile.contact.phone],
+                      ['LinkedIn', lake.profile.contact.linkedin],
+                      ['Cidade', [lake.profile.contact.city, lake.profile.contact.state, lake.profile.contact.country].filter(Boolean).join(', ')],
+                      ['Disponibilidade', lake.profile.contact.availability],
+                      ['Habilitação', lake.profile.contact.driverLicense],
+                      ['Outros links', (lake.profile.contact.otherLinks || []).join(', ')],
+                    ] as Array<[string, string | undefined]>)
+                      .filter(([, value]) => value)
+                      .map(([label, value]) => (
+                        <div key={label}>
+                          <span className="text-neutral-500">{label}: </span>
+                          <span className="text-neutral-900 font-medium break-all">{value}</span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {(lake?.profile?.certifications || []).length > 0 && (
+                <div className="pt-4 border-t border-neutral-100">
+                  <h4 className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">Certificações</h4>
+                  <div className="space-y-1.5">
+                    {(lake.profile.certifications || []).map((cert, idx) => (
+                      <div key={idx} className="text-xs flex justify-between">
+                        <span className="font-semibold text-neutral-900">
+                          {cert.name}{cert.issuer && <span className="font-normal text-neutral-500"> — {cert.issuer}</span>}
+                        </span>
+                        <span className="font-mono text-neutral-500">{cert.year}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-neutral-100">
+                <h4 className="text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-2">Formação Acadêmica</h4>
+                <div className="space-y-2">
+                  {(lake?.profile?.education || []).map((edu, idx) => (
+                    <div key={idx} className="text-xs flex justify-between py-1">
+                      <div>
+                        <p className="font-semibold text-neutral-900">{edu.degree} — {edu.field}</p>
+                        <p className="text-neutral-500">{edu.institution}</p>
+                      </div>
+                      <span className="font-mono text-neutral-500">{edu.year}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1037,6 +1517,116 @@ export const CareerLakeView: React.FC<CareerLakeViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSkillModalOpen(false)}
+                  className="px-3 py-1.5 border border-neutral-300 text-neutral-700 rounded hover:bg-neutral-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-neutral-900 text-white rounded font-semibold hover:bg-neutral-800"
+                >
+                  Salvar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ADD / EDIT PROJECT */}
+      {isProjectModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-xl border border-neutral-200 text-xs space-y-4">
+            <div className="flex justify-between items-center pb-2 border-b border-neutral-100">
+              <h3 className="text-sm font-bold text-neutral-900">
+                {editingProjectId ? 'Editar Projeto' : 'Adicionar Projeto ao Career Lake'}
+              </h3>
+              <button
+                onClick={() => {
+                  setEditingProjectId(null);
+                  setIsProjectModalOpen(false);
+                }}
+                className="text-neutral-400 hover:text-neutral-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProject} className="space-y-3">
+              <div>
+                <label className="block font-medium text-neutral-700 mb-1">Nome do Projeto *</label>
+                <input
+                  required
+                  type="text"
+                  value={projName}
+                  onChange={(e) => setProjName(e.target.value)}
+                  className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-neutral-700 mb-1">Domínio</label>
+                  <input
+                    type="text"
+                    value={projDomain}
+                    onChange={(e) => setProjDomain(e.target.value)}
+                    placeholder="Ex.: Engenharia / SaaS"
+                    className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-neutral-700 mb-1">Escopo</label>
+                  <input
+                    type="text"
+                    value={projScope}
+                    onChange={(e) => setProjScope(e.target.value)}
+                    placeholder="Ex.: Global / Multi-squad"
+                    className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-neutral-700 mb-1">Descrição *</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={projDescription}
+                  onChange={(e) => setProjDescription(e.target.value)}
+                  className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-neutral-700 mb-1">Tecnologias (separadas por vírgula)</label>
+                <input
+                  type="text"
+                  value={projTechnologies}
+                  onChange={(e) => setProjTechnologies(e.target.value)}
+                  placeholder="Ex.: TypeScript, Playwright, SQLite"
+                  className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-neutral-700 mb-1">Métricas / Impacto (opcional)</label>
+                <input
+                  type="text"
+                  value={projMetrics}
+                  onChange={(e) => setProjMetrics(e.target.value)}
+                  placeholder="Ex.: Redução de 40% no tempo de release"
+                  className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProjectId(null);
+                    setIsProjectModalOpen(false);
+                  }}
                   className="px-3 py-1.5 border border-neutral-300 text-neutral-700 rounded hover:bg-neutral-50"
                 >
                   Cancelar

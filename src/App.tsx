@@ -246,6 +246,69 @@ export default function App() {
     }
   };
 
+  const handleUpdateProfile = async (updates: any) => {
+    try {
+      const { profile } = await api.updateProfile(updates);
+      if (lake) setLake({ ...lake, profile });
+      showToast('Perfil e contato atualizados no Career Lake!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar o perfil.', 'error');
+      throw err;
+    }
+  };
+
+  const handleUpdateExperience = async (id: string, updates: any) => {
+    try {
+      const { experience } = await api.updateExperience(id, updates);
+      if (lake) {
+        setLake({ ...lake, experiences: lake.experiences.map((e) => (e.id === id ? experience : e)) });
+      }
+      showToast('Experiência atualizada!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar a experiência.', 'error');
+      throw err;
+    }
+  };
+
+  const handleUpdateProject = async (id: string, updates: any) => {
+    try {
+      const { project } = await api.updateProject(id, updates);
+      if (lake) {
+        setLake({ ...lake, projects: lake.projects.map((p) => (p.id === id ? project : p)) });
+      }
+      showToast('Projeto atualizado!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar o projeto.', 'error');
+      throw err;
+    }
+  };
+
+  const handleUpdateSkill = async (id: string, updates: any) => {
+    try {
+      const { skill } = await api.updateSkill(id, updates);
+      if (lake) {
+        setLake({ ...lake, skills: lake.skills.map((s) => (s.id === id ? skill : s)) });
+      }
+      showToast('Competência atualizada!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar a competência.', 'error');
+      throw err;
+    }
+  };
+
+  const handleUpdateEvidence = async (id: string, updates: any) => {
+    try {
+      const { evidence } = await api.updateEvidence(id, updates);
+      if (lake) {
+        setLake({ ...lake, evidences: lake.evidences.map((ev) => (ev.id === id ? evidence : ev)) });
+      }
+      showToast('Evidência atualizada!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar a evidência.', 'error');
+      throw err;
+    }
+  };
+
   const handleUploadCV = async (file: File) => {
     try {
       const formData = new FormData();
@@ -600,6 +663,11 @@ export default function App() {
                 onAddProject={handleAddProject}
                 onAddSkill={handleAddSkill}
                 onAddEvidence={handleAddEvidence}
+                onUpdateProfile={handleUpdateProfile}
+                onUpdateExperience={handleUpdateExperience}
+                onUpdateProject={handleUpdateProject}
+                onUpdateSkill={handleUpdateSkill}
+                onUpdateEvidence={handleUpdateEvidence}
                 onRunAudit={handleRunAudit}
                 onUploadCV={handleUploadCV}
                 onDeleteRecord={handleDeleteLakeRecord}
