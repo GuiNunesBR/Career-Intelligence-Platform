@@ -223,6 +223,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(skill),
     }),
+  updateExperience: (id: string, updates: Partial<Omit<Experience, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>
+    request<{ experience: Experience }>(`/api/lake/experience/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    }),
+  updateProject: (id: string, updates: Partial<Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>
+    request<{ project: Project }>(`/api/lake/project/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    }),
+  updateSkill: (id: string, updates: Partial<Omit<Skill, 'id' | 'userId'>>) =>
+    request<{ skill: Skill }>(`/api/lake/skill/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    }),
+  updateEvidence: (id: string, updates: Partial<Omit<Evidence, 'id' | 'userId' | 'createdAt'>>) =>
+    request<{ evidence: Evidence }>(`/api/lake/evidence/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    }),
   deleteLakeRecord: (entity: 'experience' | 'project' | 'skill' | 'evidence', id: string) =>
     request<{ success: boolean }>(`/api/lake/${entity}/${id}`, { method: 'DELETE' }),
   addEvidence: (evidence: Omit<Evidence, 'id' | 'userId' | 'createdAt'>) =>

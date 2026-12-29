@@ -81,4 +81,58 @@ export class CareerLakeService {
     }
     return this.lakeRepo.addEvidence(userId, evidence);
   }
+
+  async updateExperience(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Experience, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>
+  ): Promise<Experience | null> {
+    if (!userId) throw new Error('User ID is required');
+    return this.lakeRepo.updateExperience(userId, id, updates);
+  }
+
+  async updateProject(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Project, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>
+  ): Promise<Project | null> {
+    if (!userId) throw new Error('User ID is required');
+    if (updates.experienceId) {
+      const exp = await this.lakeRepo.getExperienceById(userId, updates.experienceId);
+      if (!exp) {
+        throw new Error('Referenced experience does not exist for this user');
+      }
+    }
+    return this.lakeRepo.updateProject(userId, id, updates);
+  }
+
+  async updateSkill(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Skill, 'id' | 'userId'>>
+  ): Promise<Skill | null> {
+    if (!userId) throw new Error('User ID is required');
+    return this.lakeRepo.updateSkill(userId, id, updates);
+  }
+
+  async updateEvidence(
+    userId: string,
+    id: string,
+    updates: Partial<Omit<Evidence, 'id' | 'userId' | 'createdAt'>>
+  ): Promise<Evidence | null> {
+    if (!userId) throw new Error('User ID is required');
+    if (updates.experienceId) {
+      const exp = await this.lakeRepo.getExperienceById(userId, updates.experienceId);
+      if (!exp) {
+        throw new Error('Referenced experience does not exist for this user');
+      }
+    }
+    if (updates.projectId) {
+      const proj = await this.lakeRepo.getProjectById(userId, updates.projectId);
+      if (!proj) {
+        throw new Error('Referenced project does not exist for this user');
+      }
+    }
+    return this.lakeRepo.updateEvidence(userId, id, updates);
+  }
 }
