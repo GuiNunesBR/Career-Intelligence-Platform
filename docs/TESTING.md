@@ -1,80 +1,48 @@
-# Automated Testing Suite (V2.1)
+# Automated Testing Suite
 
 ## Overview
-Career Lake includes an automated, persistent test runner located in `tests/`:
+Career Lake runs two complementary test layers against isolated throwaway SQLite databases (never touching `./sqlite.db`):
 
-```text
-tests/
-  auth.test.ts                 # Registration, password hashing, login, token verification, logout
-  ownership.test.ts            # Career Lake, jobs, evidence, and automation cross-user isolation
-  ai_validation.test.ts        # Zod AI schemas, malformed rejection, evidence ID grounding
-  queue.test.ts                # Queue states, idempotency deduplication, retry, cancellation
-  automation.test.ts           # Schedule calculation, timezone offsets, independent user schedules
-  integration_isolation.test.ts# Full HTTP request simulation comparing User A vs User B
-  runner.ts                    # Master test harness
-```
+1. **Repository & Database Constraint Suite (Vitest)**:
+   - `server/repositories/__tests__/sqlite.repositories.test.ts`: tenant isolation, composite foreign keys, cascade/SET NULL triggers, and repository CRUD.
+2. **Domain, Security, API & PDF Suites (`tests/runner.ts`)**:
+   - `tests/auth.test.ts`: registration, bcrypt hashing, timing/generic errors, hashed tokens, expiration, and logout.
+   - `tests/ownership.test.ts`: cross-user isolation across Career Lake, jobs, evidences, and automations.
+   - `tests/ai_validation.test.ts`: Zod AI schemas, evidence ID grounding, and CV number/bullet anti-hallucination checks.
+   - `tests/queue.test.ts`: queue states, deterministic idempotency keys, retries, and cancellation.
+   - `tests/automation.test.ts`: schedule calculation, user isolation, toggling, and manual triggers.
+   - `tests/integration_isolation.test.ts`: end-to-end HTTP isolation between User A and User B.
+   - `tests/database_phase2.test.ts`: SQLite constraints, composite FKs, cascades, triggers, and idempotency.
+   - `tests/api_integration.test.ts`: end-to-end HTTP route verification with SQLite.
+   - `tests/job_search.test.ts`: prompt-driven search plan sanitization, title/repost filters, quoted rule checks, and fit verdicts.
+   - `tests/cv_pdf.test.ts`: ATS CV HTML escaping, Puppeteer PDF rendering, and `pdf-parse` ATS round-trip verification.
 
-## Running Tests
-Run the entire suite via:
+## Running Tests Locally
+
 ```bash
+# Repository & constraint tests (Vitest)
+SQLITE_URL=file:./ci-sqlite.db npm run db:migrate
+SQLITE_URL=file:./ci-sqlite.db npx vitest run server/repositories/__tests__/sqlite.repositories.test.ts
+
+# Full integration & domain suite (uses ./sqlite.test.db automatically)
 npm test
-# or
-npx tsx tests/runner.ts
 ```
 
-## Test Coverage
-1. **Auth & Identity**:
-   - `register valid user & sanitize passwordHash`
-   - `duplicate email rejected`
-   - `login with valid password succeeded`
-   - `invalid password rejected with generic error`
-   - `session token successfully verified via token hash`
-   - `invalid session rejected`
-   - `logout revokes session`
-2. **Ownership & Segregation**:
-   - `career lake records strictly isolated by user ID`
-   - `cross-user job read and delete forbidden`
-   - `cross-user evidence reference rejected`
-   - `cross-user automation access and execution blocked`
-3. **AI Output & Grounding**:
-   - `valid AI output accepted by JobParsingAIOutputSchema`
-   - `malformed AI output rejected by schema`
-   - `hallucinated and foreign evidence IDs stripped during grounding validation`
-   - `foreign job ID access in analysis service blocked`
-4. **Queue & Idempotency**:
-   - `job created with queued state and idempotency key`
-   - `duplicate enqueue blocked by deterministic idempotency key`
-   - `queued job explicitly cancelled`
-   - `job retry increments attempt and re-queues`
-   - `retry attempt counter properly updated`
-5. **Automations & Scheduling**:
-   - `daily nextRunAt calculated correctly`
-   - `weekly nextRunAt with dayOfWeek calculated correctly`
-   - `two users configure distinct independent automation schedules`
-   - `automation state toggled`
-   - `triggering automation generates job with deterministic idempotency key`
-6. **Integration**:
-   - `HTTP API cross-user access, mutation, and analysis strictly forbidden`
+> If Puppeteer's bundled Chrome is not installed locally, run `npx puppeteer browsers install chrome` or pass `PUPPETEER_EXECUTABLE_PATH=/path/to/chrome`.
 
 ## CI Runtime Verification Gate
 
-The full verification pipeline runs in GitHub Actions via
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) on every push and pull
-request against `main`. It uses a throwaway SQLite database
-(`SQLITE_URL=file:./ci-sqlite.db`) and runs these steps in order:
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request targeting `main` with Node.js 22 and `SQLITE_URL=file:./ci-sqlite.db`:
 
-1. **Install:** `npm ci` (Node.js 22).
+1. **Install:** `npm ci` + `npx puppeteer browsers install chrome`.
 2. **Migrate:** `npm run db:migrate`.
-3. **Type-check:** strict `tsc --noEmit`.
-4. **Repository tests:** `npx vitest run server/repositories/__tests__/sqlite.repositories.test.ts`
-   (tenant isolation and DB constraints).
-5. **Integration tests:** `npm test` (auth, ownership, AI grounding, API, job search, and the ATS CV export: PDF rendered with Puppeteer and read back like an ATS). CI installs Chrome for Puppeteer first (`npx puppeteer browsers install chrome`).
-   The suite always uses its own `sqlite.test.db`.
-6. **Production build:** `npm run build`, then a check that `server.js` was emitted.
-7. **Runtime gate:** boots the server and asserts that `GET /api/health` returns
-   `{"status":"ok"}` and that the security headers are present.
+3. **Type-check:** strict `npx tsc --noEmit --pretty false`.
+4. **Repository tests:** `npx vitest run server/repositories/__tests__/sqlite.repositories.test.ts`.
+5. **Integration tests:** `npm run test` (all 10 suites on throwaway `./sqlite.test.db`).
+6. **Production build:** `npm run build` and check that `server.js` was emitted.
+7. **Runtime gate:** boots `NODE_ENV=production PORT=3000 npm start` and verifies `GET /api/health` returns `{"status":"ok"}`, `Content-Security-Policy` is present, and `X-Powered-By` is absent.
 
-### Reproducing the gate locally
+### Reproducing the full gate locally
 
 ```bash
 npm ci
@@ -84,8 +52,5 @@ npm run lint
 npx vitest run server/repositories/__tests__/sqlite.repositories.test.ts
 npm test
 npm run build
-PORT=3000 npm start   # then: curl http://localhost:3000/api/health
+NODE_ENV=production PORT=3000 npm start   # then: curl -i http://localhost:3000/api/health
 ```
-
-> **Note:** type-checking needs `node_modules` installed. Without it, `tsc`
-> reports spurious `TS2688 "Cannot find type definition file"` errors.
