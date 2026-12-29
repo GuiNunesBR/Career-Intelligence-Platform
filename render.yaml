@@ -2,7 +2,10 @@ services:
   - type: web
     name: career-lake-api
     env: node
-    buildCommand: npm install && npm run build
+    # Install devDependencies for Vite/esbuild even when NODE_ENV=production is set,
+    # install Chrome inside the project cache dir so it persists into the runtime image,
+    # then build frontend + server.js.
+    buildCommand: npm ci --include=dev && npx puppeteer browsers install chrome && npm run build
     # `npm start` runs the idempotent SQLite migration first via the prestart
     # hook (CREATE TABLE IF NOT EXISTS), initialising a fresh persistent disk
     # on first deploy.
@@ -16,6 +19,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Keep Puppeteer's Chrome binary inside the project directory so it survives build -> runtime
+      - key: PUPPETEER_CACHE_DIR
+        value: .cache/puppeteer
       # SQLite database lives on the persistent disk mounted at /data.
       - key: SQLITE_URL
         value: file:/data/sqlite.db

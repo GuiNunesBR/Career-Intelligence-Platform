@@ -27,5 +27,6 @@ server/repositories/__tests__/test-repos-*.db*
 # Keep the example env file
 !.env.example
 
-# Local CI logs
+# Local CI logs & Puppeteer cache
 ci_logs/
+.cache/
