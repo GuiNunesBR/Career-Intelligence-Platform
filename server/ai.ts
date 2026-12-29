@@ -463,33 +463,80 @@ ${JSON.stringify({ title: job.title, company: job.company, seniority: job.senior
 // COVER LETTER (deterministic, grounded only in Lake records)
 // ==========================================
 
+export interface CoverLetterOptions {
+  language?: string;
+}
+
 export async function generateCoverLetterContent(
   careerLake: UserCareerLake,
-  job: Job
+  job: Job,
+  options: CoverLetterOptions = {}
 ): Promise<Omit<CoverLetter, 'id' | 'userId' | 'createdAt'>> {
-  const recipient = `Equipe de Recrutamento — ${job.company}`;
-  const subject = `Candidatura: ${job.title}`;
+  const lang = options.language || 'pt-br';
+  const langLabel = LANGUAGE_NAMES[lang] || LANGUAGE_NAMES['pt-br'];
 
-  const evidences = careerLake.evidences.slice(0, 3);
-  const skills = careerLake.skills.slice(0, 4).map((s) => s.name);
-  const latest = careerLake.experiences[0];
+  const lakeSummary = {
+    profile: {
+      headline: careerLake.profile?.headline || '',
+      summary: careerLake.profile?.summary || '',
+    },
+    experiences: careerLake.experiences.slice(0, 6).map((e) => ({
+      title: e.title,
+      company: e.company,
+      period: `${e.startDate || ''} - ${e.isCurrent ? 'Present' : e.endDate || ''}`,
+      description: e.description.slice(0, 400),
+    })),
+    evidences: careerLake.evidences.slice(0, 12).map((ev) => ({
+      id: ev.id,
+      statement: ev.statement,
+      metric: ev.metric || '',
+    })),
+    skills: careerLake.skills.slice(0, 15).map((s) => s.name),
+  };
 
-  const paragraphs = [`Prezada equipe de recrutamento da ${job.company},`, `Gostaria de me candidatar à vaga de ${job.title}.`];
-  if (latest) paragraphs.push(`Atualmente/recentemente atuo como ${latest.title} na ${latest.company}.`);
-  if (skills.length) paragraphs.push(`Entre as competências registradas no meu histórico estão: ${skills.join(', ')}.`);
-  if (evidences.length) paragraphs.push(`Alguns resultados do meu histórico:\n${evidences.map((ev) => `• ${ev.statement}`).join('\n')}`);
-  paragraphs.push('Fico à disposição para conversar sobre a vaga.', 'Atenciosamente,');
+  const parsed = await callGeminiJSON<{
+    recipient: string;
+    subject: string;
+    content: string;
+    groundedFacts: string[];
+  }>({
+    task: 'cover_letter',
+    timeoutMs: 60_000,
+    contents: `You are writing a concise, honest cover letter in ${langLabel}.
+${UNTRUSTED_INPUT_RULE}
+STRICT GROUNDING RULES:
+1. Use ONLY experiences, skills, projects, and numbers present in the CAREER LAKE below.
+2. NEVER invent metrics, percentages, years, tools, or achievements.
+3. Write 3–4 short paragraphs separated by blank lines.
+4. List every concrete Career Lake fact/evidence you relied on in "groundedFacts".
+
+--- JOB ---
+Title: ${job.title}
+Company: ${job.company}
+Description: ${job.description.slice(0, 2000)}
+--- END ---
+
+--- CAREER LAKE ---
+${JSON.stringify(lakeSummary)}
+--- END ---`,
+    responseSchema: {
+      type: Type.OBJECT,
+      properties: {
+        recipient: S,
+        subject: S,
+        content: S,
+        groundedFacts: STR_ARRAY,
+      },
+      required: ['recipient', 'subject', 'content', 'groundedFacts'],
+    },
+  });
 
   return {
     jobId: job.id,
-    recipient,
-    subject,
-    content: paragraphs.join('\n\n'),
-    groundedFacts: [
-      ...(latest ? [`${latest.title} — ${latest.company}`] : []),
-      ...skills,
-      ...evidences.map((ev) => ev.statement),
-    ],
+    recipient: parsed.recipient,
+    subject: parsed.subject,
+    content: parsed.content,
+    groundedFacts: parsed.groundedFacts,
   };
 }
 

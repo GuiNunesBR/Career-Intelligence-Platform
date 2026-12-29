@@ -84,13 +84,9 @@ function dropUngroundedSentences(
     .trim();
 }
 
-export function groundTailoredCV(raw: any, lake: UserCareerLake, userId: string, language: string): GroundedCV {
-  const issues: GroundingIssue[] = [];
-  const ownExperiences = new Map(lake.experiences.filter((e) => e.userId === userId).map((e) => [e.id, e]));
+function buildLakeCorpus(lake: UserCareerLake, userId: string): string[] {
   const ownEvidences = lake.evidences.filter((ev) => ev.userId === userId);
-  const evidenceById = new Map(ownEvidences.map((ev) => [ev.id, ev]));
-
-  const lakeCorpus = [
+  return [
     lake.profile?.headline || '',
     lake.profile?.summary || '',
     ...lake.experiences.map((e) => `${e.title} ${e.company} ${e.startDate || ''} ${e.endDate || ''} ${e.description}`),
@@ -99,6 +95,55 @@ export function groundTailoredCV(raw: any, lake: UserCareerLake, userId: string,
     ...(lake.profile?.education || []).map((e) => `${e.degree} ${e.field} ${e.institution} ${e.year}`),
     ...(lake.profile?.certifications || []).map((c) => `${c.name} ${c.year}`),
   ];
+}
+
+export interface GroundedCoverLetter {
+  recipient: string;
+  subject: string;
+  content: string;
+  groundedFacts: string[];
+  issues: GroundingIssue[];
+}
+
+/** Verifies every numeric claim in a cover letter and its grounded facts against the Career Lake. */
+export function groundCoverLetter(
+  raw: { recipient: string; subject: string; content: string; groundedFacts: string[] },
+  lake: UserCareerLake,
+  userId: string
+): GroundedCoverLetter {
+  const issues: GroundingIssue[] = [];
+  const corpus = buildLakeCorpus(lake, userId);
+  const allowedNumbers = new Set([String(yearsOfExperience(lake))]);
+
+  const paragraphs = raw.content
+    .split(/\n{2,}/)
+    .map((p) => dropUngroundedSentences(p.trim(), corpus, allowedNumbers, 'Carta', issues))
+    .filter(Boolean);
+
+  const groundedFacts = (raw.groundedFacts || []).filter((fact) => {
+    const bad = ungroundedNumbers(fact, corpus, allowedNumbers);
+    if (bad.length) {
+      issues.push({ where: 'Fatos citados', text: fact.trim(), reason: `números sem fonte no Career Lake: ${bad.join(', ')}` });
+    }
+    return !bad.length;
+  });
+
+  return {
+    recipient: raw.recipient.trim(),
+    subject: raw.subject.trim(),
+    content: paragraphs.join('\n\n').trim(),
+    groundedFacts,
+    issues,
+  };
+}
+
+export function groundTailoredCV(raw: any, lake: UserCareerLake, userId: string, language: string): GroundedCV {
+  const issues: GroundingIssue[] = [];
+  const ownExperiences = new Map(lake.experiences.filter((e) => e.userId === userId).map((e) => [e.id, e]));
+  const ownEvidences = lake.evidences.filter((ev) => ev.userId === userId);
+  const evidenceById = new Map(ownEvidences.map((ev) => [ev.id, ev]));
+
+  const lakeCorpus = buildLakeCorpus(lake, userId);
   const allowedNumbers = new Set([String(yearsOfExperience(lake))]);
 
   // --- Experiences and bullets ---

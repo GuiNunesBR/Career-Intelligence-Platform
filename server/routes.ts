@@ -355,9 +355,14 @@ apiRouter.post(
   }
 );
 
+const parseModeQuery = (raw: unknown): 'conservative' | 'balanced' | 'aggressive' | undefined => {
+  if (raw === 'conservative' || raw === 'balanced' || raw === 'aggressive') return raw;
+  return undefined;
+};
+
 apiRouter.get('/tailor/cv/:jobId', authMiddleware, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId);
+    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId, parseModeQuery(req.query.mode));
     res.json({ cv });
   } catch (err) {
     next(err);
@@ -371,7 +376,7 @@ apiRouter.post(
   validateBody(CoverLetterRequestSchema),
   async (req: AuthenticatedRequest, res, next) => {
     try {
-      const coverLetter = await tailoringService.generateCoverLetter(req.user!.id, req.body.jobId);
+      const coverLetter = await tailoringService.generateCoverLetter(req.user!.id, req.body.jobId, req.body.language);
       res.json({ coverLetter });
     } catch (err) {
       next(err);
@@ -388,10 +393,19 @@ apiRouter.get('/tailor/cover-letter/:jobId', authMiddleware, async (req: Authent
   }
 });
 
-// Job-scoped routes: /jobs/:jobId/cv & /jobs/:jobId/cover-letter
+// Job-scoped routes: /jobs/:jobId/cvs, /jobs/:jobId/cv & /jobs/:jobId/cover-letter
+apiRouter.get('/jobs/:jobId/cvs', authMiddleware, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const cvs = await tailoringService.getTailoredCVsForJob(req.user!.id, req.params.jobId);
+    res.json({ cvs });
+  } catch (err) {
+    next(err);
+  }
+});
+
 apiRouter.get('/jobs/:jobId/cv', authMiddleware, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId);
+    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId, parseModeQuery(req.query.mode));
     res.json({ cv });
   } catch (err) {
     next(err);
@@ -401,7 +415,7 @@ apiRouter.get('/jobs/:jobId/cv', authMiddleware, async (req: AuthenticatedReques
 // ATS-friendly PDF of the tailored CV (single column, real text layer)
 apiRouter.get('/jobs/:jobId/cv/pdf', authMiddleware, renderRateLimiter, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId);
+    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId, parseModeQuery(req.query.mode));
     if (!cv) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Gere o CV antes de exportar.' } });
     const lake = await careerLakeService.getUserLake(req.user!.id);
     const pdf = await renderPdf(buildCvHtml(cv, lake, req.user!.name));
@@ -417,7 +431,7 @@ apiRouter.get('/jobs/:jobId/cv/pdf', authMiddleware, renderRateLimiter, async (r
 // Reads the generated PDF back like an ATS and reports sections, contact and keyword coverage
 apiRouter.get('/jobs/:jobId/cv/ats-check', authMiddleware, renderRateLimiter, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId);
+    const cv = await tailoringService.getTailoredCV(req.user!.id, req.params.jobId, parseModeQuery(req.query.mode));
     if (!cv) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Gere o CV antes da checagem ATS.' } });
     const lake = await careerLakeService.getUserLake(req.user!.id);
     const pdf = await renderPdf(buildCvHtml(cv, lake, req.user!.name));
@@ -450,7 +464,7 @@ apiRouter.get('/jobs/:jobId/cover-letter', authMiddleware, async (req: Authentic
 
 apiRouter.post('/jobs/:jobId/cover-letter', authMiddleware, aiRateLimiter, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const coverLetter = await tailoringService.generateCoverLetter(req.user!.id, req.params.jobId);
+    const coverLetter = await tailoringService.generateCoverLetter(req.user!.id, req.params.jobId, req.body?.language);
     res.json({ coverLetter });
   } catch (err) {
     next(err);

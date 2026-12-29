@@ -7,6 +7,7 @@ import {
   ParsedResume,
   TailorOptions,
   TailorRawOutput,
+  CoverLetterOptions,
 } from '../ai.js';
 import { JobParsingAIOutputSchema } from '../validation/ai_schemas.js';
 import {
@@ -49,9 +50,10 @@ export class AIService {
 
   async generateCoverLetter(
     lake: UserCareerLake,
-    job: Job
+    job: Job,
+    options: CoverLetterOptions = {}
   ): Promise<Omit<CoverLetter, 'id' | 'userId' | 'createdAt'>> {
-    return generateCoverLetterContent(lake, job);
+    return generateCoverLetterContent(lake, job, options);
   }
 }
 

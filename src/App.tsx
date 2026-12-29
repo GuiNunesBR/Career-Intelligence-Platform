@@ -40,6 +40,7 @@ export default function App() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [currentAnalysis, setCurrentAnalysis] = useState<FitAnalysis | null>(null);
   const [currentCV, setCurrentCV] = useState<TailoredCV | null>(null);
+  const [cvVersions, setCvVersions] = useState<TailoredCV[]>([]);
   const [coverLetter, setCoverLetter] = useState<CoverLetter | null>(null);
 
   // UI state
@@ -165,13 +166,15 @@ export default function App() {
 
   const loadJobArtifacts = async (jobId: string) => {
     try {
-      const [analysisRes, cvRes, clRes] = await Promise.all([
+      const [analysisRes, cvsRes, clRes] = await Promise.all([
         api.getAnalysis(jobId),
-        api.getCV(jobId),
+        api.getCVs(jobId),
         api.getCoverLetter(jobId),
       ]);
       setCurrentAnalysis(analysisRes.analysis);
-      setCurrentCV(cvRes.cv);
+      const versions = cvsRes.cvs || [];
+      setCvVersions(versions);
+      setCurrentCV(versions[0] || null);
       setCoverLetter(clRes.coverLetter);
     } catch (err) {
       console.error('Error loading job artifacts:', err);
@@ -377,6 +380,7 @@ export default function App() {
     try {
       const { cv } = await api.generateCV(jobId, mode, language);
       setCurrentCV(cv);
+      setCvVersions((prev) => [cv, ...prev.filter((v) => v.mode !== cv.mode)]);
       showToast(`CV gerado no modo ${mode.toUpperCase()}.`);
     } catch (err: any) {
       showToast(err.message || 'Não foi possível gerar o CV.', 'error');
@@ -385,9 +389,9 @@ export default function App() {
     }
   };
 
-  const handleGenerateCoverLetter = async (jobId: string) => {
+  const handleGenerateCoverLetter = async (jobId: string, language?: string) => {
     try {
-      const { coverLetter: letter } = await api.generateCoverLetter(jobId);
+      const { coverLetter: letter } = await api.generateCoverLetter(jobId, language);
       setCoverLetter(letter);
       showToast('Carta de apresentação estruturada com fatos comprovados!');
     } catch (err: any) {
@@ -646,6 +650,8 @@ export default function App() {
                   job={selectedJob}
                   lake={lake}
                   currentCV={currentCV}
+                  cvVersions={cvVersions}
+                  onSelectCV={setCurrentCV}
                   coverLetter={coverLetter}
                   onGenerateCV={handleGenerateCV}
                   onGenerateCoverLetter={handleGenerateCoverLetter}
