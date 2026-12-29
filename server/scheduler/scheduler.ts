@@ -1,5 +1,5 @@
 import { automationRepository, queueService } from '../container.js';
-import { calculateNextRun } from '../services/automation.service.js';
+import { calculateNextRun, formatExecutionWindow } from '../services/automation.service.js';
 
 export class AutomationScheduler {
   private timer: NodeJS.Timeout | null = null;
@@ -43,8 +43,8 @@ export class AutomationScheduler {
 
         const nextRun = new Date(auto.nextRunAt);
         if (nextRun.getTime() <= now.getTime()) {
-          // Execution window for idempotency: YYYY-MM-DD or hour
-          const executionWindow = now.toISOString().slice(0, 10);
+          // Execution window in the automation's timezone: YYYY-MM-DD
+          const executionWindow = formatExecutionWindow(now, auto.schedule.timezone);
           const idempotencyKey = `${auto.userId}:${auto.id}:${executionWindow}`;
 
           // Enqueue job with deterministic idempotencyKey
