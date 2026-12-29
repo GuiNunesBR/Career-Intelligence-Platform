@@ -316,6 +316,8 @@ export interface Application {
 
 export type BackgroundJobType =
   | 'nightly_analysis'
+  | 'nightly_fit_analysis'
+  | 'career_analysis'
   | 'batch_job_refresh'
   | 'document_parse'
   | 'fit_recalculation'

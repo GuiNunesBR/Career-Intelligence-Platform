@@ -39,7 +39,7 @@ export class SqliteAnalysisRepository implements IAnalysisRepository {
         domainGaps: analysis.domainGaps,
         missingEvidence: analysis.missingEvidence,
         recommendedCvFocus: analysis.recommendedCvFocus,
-      }).where(and(eq(fitAnalyses.userId, userId), eq(fitAnalyses.id, analysis.id))).returning();
+      }).where(and(eq(fitAnalyses.userId, userId), eq(fitAnalyses.id, existing.id))).returning();
       
       return {
         ...updated,
