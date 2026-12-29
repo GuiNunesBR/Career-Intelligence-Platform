@@ -35,9 +35,11 @@ interface TailoringViewProps {
   job: Job;
   lake: UserCareerLake;
   currentCV: TailoredCV | null;
+  cvVersions?: TailoredCV[];
+  onSelectCV?: (cv: TailoredCV) => void;
   coverLetter: CoverLetter | null;
   onGenerateCV: (jobId: string, mode: TailoringMode, language?: string) => Promise<void>;
-  onGenerateCoverLetter: (jobId: string) => Promise<void>;
+  onGenerateCoverLetter: (jobId: string, language?: string) => Promise<void>;
   isGenerating?: boolean;
 }
 
@@ -45,12 +47,14 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   job,
   lake,
   currentCV,
+  cvVersions = [],
+  onSelectCV,
   coverLetter,
   onGenerateCV,
   onGenerateCoverLetter,
   isGenerating,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'cv' | 'cover_letter' | 'qa' | 'audit' | 'ats'>('cv');
+  const [activeSubTab, setActiveSubTab] = useState<'cv' | 'cover_letter' | 'audit' | 'ats'>('cv');
   const [selectedMode, setSelectedMode] = useState<TailoringMode>(currentCV?.mode || 'balanced');
   // The server picks the job's language when the CV is first generated
   const [selectedLanguage, setSelectedLanguage] = useState<string>(currentCV?.language || 'pt-br');
@@ -65,6 +69,18 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     if (currentCV?.mode) setSelectedMode(currentCV.mode);
     setAts(null); // the check refers to a specific CV version
   }, [currentCV?.id, currentCV?.language, currentCV?.mode]);
+
+  const savedByMode = new Map<TailoringMode, TailoredCV>(cvVersions.map((v) => [v.mode, v]));
+
+  const handleModeClick = (mode: TailoringMode) => {
+    setSelectedMode(mode);
+    const existing = savedByMode.get(mode);
+    if (existing && onSelectCV) {
+      onSelectCV(existing);
+      return;
+    }
+    onGenerateCV(job.id, mode, selectedLanguage);
+  };
 
   const handleGenerate = (mode: TailoringMode, lang: string) => {
     setSelectedMode(mode);
@@ -82,7 +98,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     setIsDownloading(true);
     setActionError(null);
     try {
-      const { blob, fileName } = await api.downloadCvPdf(job.id);
+      const { blob, fileName } = await api.downloadCvPdf(job.id, currentCV?.mode);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -100,7 +116,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     setAtsState('loading');
     setActionError(null);
     try {
-      const { atsCheck } = await api.getAtsCheck(job.id);
+      const { atsCheck } = await api.getAtsCheck(job.id, currentCV?.mode);
       setAts(atsCheck);
       setAtsState('idle');
     } catch (err: any) {
@@ -156,46 +172,49 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
               Nível de Tailoring (Anti-Alucinação):
             </p>
             <p className="text-[11px] text-neutral-500 mt-0.5">
-              Controla a ênfase estilística. Em nenhum dos modos são gerados dados fictícios.
+              Alterne entre versões já salvas ou gere novas. Em nenhum modo são criados dados fictícios.
             </p>
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-md text-xs">
-              <button
-                onClick={() => handleGenerate('conservative', selectedLanguage)}
-                className={`px-3 py-1.5 font-medium rounded transition-colors ${
-                  selectedMode === 'conservative'
-                    ? 'bg-white text-neutral-900 shadow-sm font-semibold'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                Conservador
-              </button>
-
-              <button
-                onClick={() => handleGenerate('balanced', selectedLanguage)}
-                className={`px-3 py-1.5 font-medium rounded transition-colors ${
-                  selectedMode === 'balanced'
-                    ? 'bg-white text-neutral-900 shadow-sm font-semibold'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                Equilibrado
-              </button>
-
-              <button
-                onClick={() => handleGenerate('aggressive', selectedLanguage)}
-                className={`px-3 py-1.5 font-medium rounded transition-colors ${
-                  selectedMode === 'aggressive'
-                    ? 'bg-white text-neutral-900 shadow-sm font-semibold'
-                    : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                Agressivo
-              </button>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-md text-xs">
+                {(
+                  [
+                    ['conservative', 'Conservador'],
+                    ['balanced', 'Equilibrado'],
+                    ['aggressive', 'Agressivo'],
+                  ] as Array<[TailoringMode, string]>
+                ).map(([modeKey, label]) => (
+                  <button
+                    key={modeKey}
+                    onClick={() => handleModeClick(modeKey)}
+                    className={`px-3 py-1.5 font-medium rounded transition-colors inline-flex items-center gap-1.5 ${
+                      selectedMode === modeKey
+                        ? 'bg-white text-neutral-900 shadow-sm font-semibold'
+                        : 'text-neutral-600 hover:text-neutral-900'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    {savedByMode.has(modeKey) && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Versão salva" />
+                    )}
+                  </button>
+                ))}
+              </div>
+              {currentCV && (
+                <button
+                  onClick={() => handleGenerate(selectedMode, selectedLanguage)}
+                  disabled={isGenerating}
+                  className="px-2.5 py-1.5 text-xs font-medium text-neutral-700 bg-white border border-neutral-300 rounded hover:bg-neutral-50 flex items-center gap-1 disabled:opacity-50"
+                  title="Regenerar versão atual"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
+                  <span>Regenerar</span>
+                </button>
+              )}
             </div>
-            
+
             <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-md text-xs w-fit">
               <span className="px-2 text-neutral-500 font-semibold">Idioma:</span>
               <button

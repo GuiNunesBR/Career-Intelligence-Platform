@@ -69,7 +69,8 @@ export interface IAnalysisRepository {
 
 export interface ITailoringRepository {
   getTailoredCVs(userId: string): Promise<TailoredCV[]>;
-  getTailoredCVForJob(userId: string, jobId: string): Promise<TailoredCV | null>;
+  getTailoredCVsForJob(userId: string, jobId: string): Promise<TailoredCV[]>;
+  getTailoredCVForJob(userId: string, jobId: string, mode?: TailoredCV['mode']): Promise<TailoredCV | null>;
   saveTailoredCV(userId: string, cv: TailoredCV): Promise<TailoredCV>;
   getCoverLetters(userId: string): Promise<CoverLetter[]>;
   getCoverLetterForJob(userId: string, jobId: string): Promise<CoverLetter | null>;

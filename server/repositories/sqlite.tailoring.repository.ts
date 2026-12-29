@@ -1,48 +1,59 @@
-import { eq, and } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { ITailoringRepository } from './interfaces.js';
-import { TailoredCV, CoverLetter } from '../../src/shared/types.js';
+import { TailoredCV, CoverLetter, TailoringMode } from '../../src/shared/types.js';
 import { db } from '../db/index.js';
 import { tailoredCvs, coverLetters } from '../db/schema.js';
 
+function mapCv(c: typeof tailoredCvs.$inferSelect): TailoredCV {
+  return {
+    ...c,
+    mode: c.mode as TailoredCV['mode'],
+    selectedExperiences: c.selectedExperiences as any,
+    selectedSkills: c.selectedSkills as any,
+    selectedProjects: c.selectedProjects as any,
+    atsKeywordsMatched: c.atsKeywordsMatched as string[],
+    honestyAuditNotes: c.honestyAuditNotes as string[],
+    language: (c.language as TailoredCV['language']) || undefined,
+    jobKeywords: c.jobKeywords || undefined,
+    groundingIssues: c.groundingIssues || undefined,
+    createdAt: c.createdAt,
+  };
+}
+
 export class SqliteTailoringRepository implements ITailoringRepository {
   async getTailoredCVs(userId: string): Promise<TailoredCV[]> {
-    const result = await db.select().from(tailoredCvs).where(eq(tailoredCvs.userId, userId));
-    return result.map(c => ({
-      ...c,
-      mode: c.mode as TailoredCV['mode'],
-      selectedExperiences: c.selectedExperiences as any,
-      selectedSkills: c.selectedSkills as any,
-      selectedProjects: c.selectedProjects as any,
-      atsKeywordsMatched: c.atsKeywordsMatched as string[],
-      honestyAuditNotes: c.honestyAuditNotes as string[],
-      language: (c.language as TailoredCV['language']) || undefined,
-      jobKeywords: c.jobKeywords || undefined,
-      groundingIssues: c.groundingIssues || undefined,
-      createdAt: c.createdAt,
-    }));
+    const result = await db
+      .select()
+      .from(tailoredCvs)
+      .where(eq(tailoredCvs.userId, userId))
+      .orderBy(desc(tailoredCvs.createdAt));
+    return result.map(mapCv);
   }
 
-  async getTailoredCVForJob(userId: string, jobId: string): Promise<TailoredCV | null> {
-    const result = await db.select().from(tailoredCvs).where(and(eq(tailoredCvs.userId, userId), eq(tailoredCvs.jobId, jobId))).limit(1);
-    if (result.length === 0) return null;
-    const c = result[0];
-    return {
-      ...c,
-      mode: c.mode as TailoredCV['mode'],
-      selectedExperiences: c.selectedExperiences as any,
-      selectedSkills: c.selectedSkills as any,
-      selectedProjects: c.selectedProjects as any,
-      atsKeywordsMatched: c.atsKeywordsMatched as string[],
-      honestyAuditNotes: c.honestyAuditNotes as string[],
-      language: (c.language as TailoredCV['language']) || undefined,
-      jobKeywords: c.jobKeywords || undefined,
-      groundingIssues: c.groundingIssues || undefined,
-      createdAt: c.createdAt,
-    };
+  async getTailoredCVsForJob(userId: string, jobId: string): Promise<TailoredCV[]> {
+    const result = await db
+      .select()
+      .from(tailoredCvs)
+      .where(and(eq(tailoredCvs.userId, userId), eq(tailoredCvs.jobId, jobId)))
+      .orderBy(desc(tailoredCvs.createdAt));
+    return result.map(mapCv);
+  }
+
+  async getTailoredCVForJob(userId: string, jobId: string, mode?: TailoringMode): Promise<TailoredCV | null> {
+    const whereClause = mode
+      ? and(eq(tailoredCvs.userId, userId), eq(tailoredCvs.jobId, jobId), eq(tailoredCvs.mode, mode))
+      : and(eq(tailoredCvs.userId, userId), eq(tailoredCvs.jobId, jobId));
+    const result = await db
+      .select()
+      .from(tailoredCvs)
+      .where(whereClause)
+      .orderBy(desc(tailoredCvs.createdAt))
+      .limit(1);
+    return result.length ? mapCv(result[0]) : null;
   }
 
   async saveTailoredCV(userId: string, cv: TailoredCV): Promise<TailoredCV> {
-    const existing = await this.getTailoredCVForJob(userId, cv.jobId);
+    const existing = await this.getTailoredCVForJob(userId, cv.jobId, cv.mode);
     if (existing) {
       const [updated] = await db.update(tailoredCvs).set({
         mode: cv.mode,
@@ -56,21 +67,10 @@ export class SqliteTailoringRepository implements ITailoringRepository {
         language: cv.language ?? null,
         jobKeywords: cv.jobKeywords ?? null,
         groundingIssues: cv.groundingIssues ?? null,
+        createdAt: cv.createdAt || new Date().toISOString(),
       }).where(and(eq(tailoredCvs.userId, userId), eq(tailoredCvs.id, existing.id))).returning();
-      
-      return {
-        ...updated,
-        mode: updated.mode as TailoredCV['mode'],
-        selectedExperiences: updated.selectedExperiences as any,
-        selectedSkills: updated.selectedSkills as any,
-        selectedProjects: updated.selectedProjects as any,
-        atsKeywordsMatched: updated.atsKeywordsMatched as string[],
-        honestyAuditNotes: updated.honestyAuditNotes as string[],
-        language: (updated.language as TailoredCV['language']) || undefined,
-        jobKeywords: updated.jobKeywords || undefined,
-        groundingIssues: updated.groundingIssues || undefined,
-        createdAt: updated.createdAt,
-      };
+
+      return mapCv(updated);
     } else {
       const [inserted] = await db.insert(tailoredCvs).values({
         id: cv.id,
@@ -87,21 +87,10 @@ export class SqliteTailoringRepository implements ITailoringRepository {
         language: cv.language ?? null,
         jobKeywords: cv.jobKeywords ?? null,
         groundingIssues: cv.groundingIssues ?? null,
+        createdAt: cv.createdAt || new Date().toISOString(),
       }).returning();
-      
-      return {
-        ...inserted,
-        mode: inserted.mode as TailoredCV['mode'],
-        selectedExperiences: inserted.selectedExperiences as any,
-        selectedSkills: inserted.selectedSkills as any,
-        selectedProjects: inserted.selectedProjects as any,
-        atsKeywordsMatched: inserted.atsKeywordsMatched as string[],
-        honestyAuditNotes: inserted.honestyAuditNotes as string[],
-        language: (inserted.language as TailoredCV['language']) || undefined,
-        jobKeywords: inserted.jobKeywords || undefined,
-        groundingIssues: inserted.groundingIssues || undefined,
-        createdAt: inserted.createdAt,
-      };
+
+      return mapCv(inserted);
     }
   }
 

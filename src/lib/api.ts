@@ -252,16 +252,19 @@ export const api = {
   }),
 
   // Tailored Documents
-  getCV: (jobId: string) => request<{ cv: TailoredCV | null }>(`/api/jobs/${jobId}/cv`),
+  getCVs: (jobId: string) => request<{ cvs: TailoredCV[] }>(`/api/jobs/${jobId}/cvs`),
+  getCV: (jobId: string, mode?: TailoringMode) =>
+    request<{ cv: TailoredCV | null }>(`/api/jobs/${jobId}/cv${mode ? `?mode=${encodeURIComponent(mode)}` : ''}`),
   generateCV: (jobId: string, mode: TailoringMode, language?: string) =>
     request<{ cv: TailoredCV }>(`/api/jobs/${jobId}/cv`, {
       method: 'POST',
       body: JSON.stringify({ mode, language }),
     }),
-  getAtsCheck: (jobId: string) => request<{ atsCheck: AtsCheckResult }>(`/api/jobs/${jobId}/cv/ats-check`),
+  getAtsCheck: (jobId: string, mode?: TailoringMode) =>
+    request<{ atsCheck: AtsCheckResult }>(`/api/jobs/${jobId}/cv/ats-check${mode ? `?mode=${encodeURIComponent(mode)}` : ''}`),
   /** Downloads the ATS-friendly PDF of the tailored CV. */
-  downloadCvPdf: async (jobId: string): Promise<{ blob: Blob; fileName: string }> => {
-    const res = await authFetch(`/api/jobs/${jobId}/cv/pdf`);
+  downloadCvPdf: async (jobId: string, mode?: TailoringMode): Promise<{ blob: Blob; fileName: string }> => {
+    const res = await authFetch(`/api/jobs/${jobId}/cv/pdf${mode ? `?mode=${encodeURIComponent(mode)}` : ''}`);
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
       throw new Error(errorData.error?.message || errorData.message || `HTTP ${res.status}`);
@@ -271,9 +274,10 @@ export const api = {
     return { blob: await res.blob(), fileName: match ? decodeURIComponent(match[1]) : 'CV.pdf' };
   },
   getCoverLetter: (jobId: string) => request<{ coverLetter: CoverLetter | null }>(`/api/jobs/${jobId}/cover-letter`),
-  generateCoverLetter: (jobId: string) =>
+  generateCoverLetter: (jobId: string, language?: string) =>
     request<{ coverLetter: CoverLetter }>(`/api/jobs/${jobId}/cover-letter`, {
       method: 'POST',
+      body: JSON.stringify({ language }),
     }),
 
   // Applications

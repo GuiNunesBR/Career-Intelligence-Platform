@@ -19,6 +19,7 @@ const { runDatabasePhase2Tests } = await import('./database_phase2.test.js');
 const { runApiIntegrationTests } = await import('./api_integration.test.js');
 const { runJobSearchTests } = await import('./job_search.test.js');
 const { runCvPdfTests } = await import('./cv_pdf.test.js');
+const { runTailoringVersionsTests } = await import('./tailoring_versions.test.js');
 
 async function main() {
   console.log('====================================================');
@@ -40,6 +41,7 @@ async function main() {
     { name: '8. HTTP API Integration (End-to-End routes with SQLite)', fn: runApiIntegrationTests },
     { name: '9. Prompt-driven Job Search', fn: runJobSearchTests },
     { name: '10. ATS CV export (PDF round trip)', fn: runCvPdfTests },
+    { name: '11. Multi-Mode CV Versioning & Cover Letter Grounding', fn: runTailoringVersionsTests },
   ];
 
   for (const suite of suites) {

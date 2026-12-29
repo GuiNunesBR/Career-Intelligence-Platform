@@ -1,7 +1,7 @@
 import { ITailoringRepository, IJobRepository, ICareerLakeRepository, IAnalysisRepository } from '../repositories/interfaces.js';
 import { AIService } from './ai.service.js';
 import { CoverLetterAIOutputSchema } from '../validation/ai_schemas.js';
-import { groundTailoredCV } from './cv-grounding.service.js';
+import { groundCoverLetter, groundTailoredCV } from './cv-grounding.service.js';
 import { detectLanguage } from '../../src/shared/text.js';
 import { randomUUID } from 'crypto';
 import { TailoredCV, CoverLetter, TailoringMode } from '../../src/shared/types.js';
@@ -16,9 +16,14 @@ export class TailoringService {
     private analysisRepo?: IAnalysisRepository
   ) {}
 
-  async getTailoredCV(userId: string, jobId: string): Promise<TailoredCV | null> {
+  async getTailoredCV(userId: string, jobId: string, mode?: TailoringMode): Promise<TailoredCV | null> {
     if (!userId) throw new Error('User ID is required');
-    return this.tailoringRepo.getTailoredCVForJob(userId, jobId);
+    return this.tailoringRepo.getTailoredCVForJob(userId, jobId, mode);
+  }
+
+  async getTailoredCVsForJob(userId: string, jobId: string): Promise<TailoredCV[]> {
+    if (!userId) throw new Error('User ID is required');
+    return this.tailoringRepo.getTailoredCVsForJob(userId, jobId);
   }
 
   async getCoverLetter(userId: string, jobId: string): Promise<CoverLetter | null> {
@@ -94,7 +99,7 @@ export class TailoringService {
     return this.tailoringRepo.saveTailoredCV(userId, cv);
   }
 
-  async generateCoverLetter(userId: string, jobId: string): Promise<CoverLetter> {
+  async generateCoverLetter(userId: string, jobId: string, language?: string): Promise<CoverLetter> {
     if (!userId) throw new Error('User ID is required');
     const job = await this.jobRepo.getJobById(userId, jobId);
     if (!job) {
@@ -105,16 +110,35 @@ export class TailoringService {
     }
 
     const lake = await this.lakeRepo.getUserLake(userId);
-    const rawLetterData = await this.ai.generateCoverLetter(lake, job);
+    const letterLanguage = language || detectLanguage(`${job.title}\n${job.description}`);
+    const rawLetterData = await this.ai.generateCoverLetter(lake, job, { language: letterLanguage });
 
-    // 1. AI Output Schema Validation
-    const parsedLetter = CoverLetterAIOutputSchema.parse(rawLetterData);
+    // 1. AI Output Schema Validation (maps schema errors to 422 instead of 500)
+    const parsed = CoverLetterAIOutputSchema.safeParse(rawLetterData);
+    if (!parsed.success) {
+      throw Object.assign(
+        new Error('A carta gerada pelo modelo de IA não passou na validação de formato. Tente novamente.'),
+        { status: 422, code: 'AI_OUTPUT_INVALID' }
+      );
+    }
+
+    // 2. Code-side numeric grounding against the authenticated user's Career Lake
+    const grounded = groundCoverLetter(parsed.data, lake, userId);
+    if (!grounded.content) {
+      throw Object.assign(
+        new Error('A carta gerada continha apenas afirmações numéricas sem fonte no Career Lake; nada foi salvo.'),
+        { status: 422, code: 'AI_OUTPUT_INVALID' }
+      );
+    }
 
     const letter: CoverLetter = {
-      ...parsedLetter,
-      id: `cl_${Date.now()}`,
+      id: `cl_${randomUUID()}`,
       userId,
       jobId,
+      recipient: grounded.recipient,
+      subject: grounded.subject,
+      content: grounded.content,
+      groundedFacts: grounded.groundedFacts,
       createdAt: new Date().toISOString(),
     };
 
