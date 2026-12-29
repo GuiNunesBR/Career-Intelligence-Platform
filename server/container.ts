@@ -59,7 +59,7 @@ export const tailoringService = new TailoringService(
   analysisRepository
 );
 
-export const applicationService = new ApplicationService(applicationRepository);
+export const applicationService = new ApplicationService(applicationRepository, jobRepository);
 
 export const queueService = new QueueService(jobQueueRepository);
 

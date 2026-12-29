@@ -128,40 +128,42 @@ export const CoverLetterRequestSchema = z.object({
   jobId: z.string().min(1, 'Job ID is required'),
 });
 
+export const ApplicationStatusSchema = z.enum([
+  'Saved',
+  'Analyzing',
+  'Ready to Apply',
+  'Applied',
+  'Recruiter Contact',
+  'Interview',
+  'Technical Stage',
+  'Final Stage',
+  'Offer',
+  'Rejected',
+  'Withdrawn',
+]);
+
+export const ApplicationTimelineEventSchema = z.object({
+  status: ApplicationStatusSchema,
+  timestamp: z.string().min(1),
+  note: z.string().optional(),
+});
+
 export const ApplicationCreateSchema = z.object({
   jobId: z.string().min(1, 'Job ID is required'),
   company: z.string().min(1, 'Company is required'),
-  title: z.string().min(1, 'Job title is required'),
-  status: z.enum([
-    'saved',
-    'analyzing',
-    'ready_to_apply',
-    'applied',
-    'recruiter_contact',
-    'interview',
-    'technical_stage',
-    'final_stage',
-    'offer',
-    'rejected',
-  ]).default('saved'),
-  notes: z.string().optional(),
-  targetSalary: z.string().optional(),
-  matchScore: z.number().min(0).max(100).optional(),
+  jobTitle: z.string().min(1, 'Job title is required'),
+  status: ApplicationStatusSchema.default('Saved'),
+  appliedAt: z.string().optional(),
+  cvVersionId: z.string().optional(),
+  coverLetterId: z.string().optional(),
+  notes: z.string().default(''),
+  salaryTarget: z.string().optional(),
+  timeline: z.array(ApplicationTimelineEventSchema).default([]),
 });
 
 export const ApplicationStatusUpdateSchema = z.object({
-  status: z.enum([
-    'saved',
-    'analyzing',
-    'ready_to_apply',
-    'applied',
-    'recruiter_contact',
-    'interview',
-    'technical_stage',
-    'final_stage',
-    'offer',
-    'rejected',
-  ]),
+  status: ApplicationStatusSchema,
+  note: z.string().max(500).optional(),
 });
 
 export const BackgroundJobEnqueueSchema = z.object({

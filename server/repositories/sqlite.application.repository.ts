@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { eq, and } from 'drizzle-orm';
 import { IApplicationRepository } from './interfaces.js';
 import { Application, ApplicationStatus } from '../../src/shared/types.js';
@@ -38,7 +39,14 @@ export class SqliteApplicationRepository implements IApplicationRepository {
   }
 
   async createApplication(userId: string, app: Omit<Application, 'id' | 'userId' | 'createdAt' | 'updatedAt'>): Promise<Application> {
-    const id = `app_${Date.now()}`;
+    const id = `app_${randomUUID()}`;
+    const now = new Date().toISOString();
+    const timeline =
+      app.timeline && app.timeline.length > 0
+        ? app.timeline
+        : [{ status: app.status, timestamp: now, note: 'Candidatura criada' }];
+    const appliedAt = app.appliedAt || (app.status === 'Applied' ? now : null);
+
     const [inserted] = await db.insert(applications).values({
       id,
       userId,
@@ -46,12 +54,12 @@ export class SqliteApplicationRepository implements IApplicationRepository {
       jobTitle: app.jobTitle,
       company: app.company,
       status: app.status,
-      appliedAt: app.appliedAt || null,
+      appliedAt,
       cvVersionId: app.cvVersionId,
       coverLetterId: app.coverLetterId,
-      notes: app.notes,
+      notes: app.notes ?? '',
       salaryTarget: app.salaryTarget,
-      timeline: app.timeline,
+      timeline,
     }).returning();
     
     return {
@@ -67,21 +75,30 @@ export class SqliteApplicationRepository implements IApplicationRepository {
     };
   }
 
-  async updateApplicationStatus(userId: string, id: string, status: ApplicationStatus): Promise<Application | null> {
+  async updateApplicationStatus(
+    userId: string,
+    id: string,
+    status: ApplicationStatus,
+    note?: string
+  ): Promise<Application | null> {
     const existing = await this.getApplicationById(userId, id);
     if (!existing) return null;
 
+    const now = new Date().toISOString();
     const timeline = [...existing.timeline];
     timeline.push({
       status,
-      timestamp: new Date().toISOString(),
-      note: `Status automatically updated to ${status}`
+      timestamp: now,
+      note: note?.trim() || `Status atualizado para ${status}`,
     });
+
+    const appliedAt = existing.appliedAt || (status === 'Applied' ? now : null);
 
     const [updated] = await db.update(applications).set({
       status,
+      appliedAt,
       timeline,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     }).where(and(eq(applications.userId, userId), eq(applications.id, id))).returning();
 
     return {

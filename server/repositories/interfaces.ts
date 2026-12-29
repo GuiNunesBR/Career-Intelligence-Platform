@@ -80,7 +80,7 @@ export interface IApplicationRepository {
   getApplications(userId: string): Promise<Application[]>;
   getApplicationById(userId: string, id: string): Promise<Application | null>;
   createApplication(userId: string, app: Omit<Application, 'id' | 'userId' | 'createdAt' | 'updatedAt'>): Promise<Application>;
-  updateApplicationStatus(userId: string, id: string, status: ApplicationStatus): Promise<Application | null>;
+  updateApplicationStatus(userId: string, id: string, status: ApplicationStatus, note?: string): Promise<Application | null>;
   deleteApplication(userId: string, id: string): Promise<boolean>;
 }
 

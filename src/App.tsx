@@ -427,10 +427,14 @@ export default function App() {
       ],
     };
 
-    const { application } = await api.saveApplication(newApp);
-    setApplications((prev) => [application, ...prev]);
-    showToast(`Candidatura adicionada ao pipeline com status "Ready to Apply"!`);
-    setActiveTab('applications');
+    try {
+      const { application } = await api.saveApplication(newApp);
+      setApplications((prev) => [application, ...prev]);
+      showToast(`Candidatura adicionada ao pipeline com status "Ready to Apply"!`);
+      setActiveTab('applications');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível salvar a candidatura.', 'error');
+    }
   };
 
   const handleUpdateApplicationStatus = async (
@@ -438,15 +442,25 @@ export default function App() {
     status: ApplicationStatus,
     note?: string
   ) => {
-    const { application } = await api.updateApplicationStatus(id, status, note);
-    setApplications((prev) => prev.map((a) => (a.id === id ? application : a)));
-    showToast(`Status atualizado para "${status}"!`);
+    try {
+      const { application } = await api.updateApplicationStatus(id, status, note);
+      setApplications((prev) => prev.map((a) => (a.id === id ? application : a)));
+      showToast(`Status atualizado para "${status}"!`);
+      return application;
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar o status.', 'error');
+      throw err;
+    }
   };
 
   const handleDeleteApplication = async (id: string) => {
-    await api.deleteApplication(id);
-    setApplications((prev) => prev.filter((a) => a.id !== id));
-    showToast('Candidatura removida.');
+    try {
+      await api.deleteApplication(id);
+      setApplications((prev) => prev.filter((a) => a.id !== id));
+      showToast('Candidatura removida.');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível remover a candidatura.', 'error');
+    }
   };
 
   const handleTriggerBackgroundJob = async (jobType: string, payload?: any) => {

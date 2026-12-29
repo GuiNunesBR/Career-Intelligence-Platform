@@ -7,7 +7,7 @@ import {
 
 interface ApplicationsViewProps {
   applications: Application[];
-  onUpdateStatus: (id: string, status: ApplicationStatus, note?: string) => Promise<void>;
+  onUpdateStatus: (id: string, status: ApplicationStatus, note?: string) => Promise<Application | void>;
   onDeleteApplication: (id: string) => Promise<void>;
   onNavigateToAnalysis: (jobId: string) => void;
   onNavigateToTailoring: (jobId: string) => void;
@@ -23,6 +23,7 @@ const STAGES: ApplicationStatus[] = [
   'Final Stage',
   'Offer',
   'Rejected',
+  'Withdrawn',
 ];
 
 export const ApplicationsView: React.FC<ApplicationsViewProps> = ({
@@ -37,21 +38,25 @@ export const ApplicationsView: React.FC<ApplicationsViewProps> = ({
   const [newStatusNote, setNewStatusNote] = useState('');
 
   const handleStatusChange = async (appId: string, newStatus: ApplicationStatus) => {
-    await onUpdateStatus(appId, newStatus, newStatusNote || undefined);
+    const updated = await onUpdateStatus(appId, newStatus, newStatusNote || undefined);
     setNewStatusNote('');
     if (selectedApp && selectedApp.id === appId) {
-      setSelectedApp({
-        ...selectedApp,
-        status: newStatus,
-        timeline: [
-          ...selectedApp.timeline,
-          {
-            status: newStatus,
-            timestamp: new Date().toISOString(),
-            note: newStatusNote || `Movido para ${newStatus}`,
-          },
-        ],
-      });
+      if (updated) {
+        setSelectedApp(updated);
+      } else {
+        setSelectedApp({
+          ...selectedApp,
+          status: newStatus,
+          timeline: [
+            ...selectedApp.timeline,
+            {
+              status: newStatus,
+              timestamp: new Date().toISOString(),
+              note: newStatusNote || `Movido para ${newStatus}`,
+            },
+          ],
+        });
+      }
     }
   };
 
@@ -235,6 +240,17 @@ export const ApplicationsView: React.FC<ApplicationsViewProps> = ({
             </div>
 
             <div className="space-y-3">
+              <div>
+                <label className="block font-medium text-neutral-700 mb-1">Nota da mudança de etapa (opcional)</label>
+                <input
+                  type="text"
+                  value={newStatusNote}
+                  onChange={(e) => setNewStatusNote(e.target.value)}
+                  placeholder="Ex.: Entrevista agendada com o gestor para quinta"
+                  className="w-full p-2 border border-neutral-300 rounded focus:ring-1 focus:ring-neutral-900 outline-none"
+                />
+              </div>
+
               <div>
                 <label className="block font-medium text-neutral-700 mb-1">Mudar Etapa Atual</label>
                 <select
