@@ -477,7 +477,7 @@ apiRouter.post(
   async (req: AuthenticatedRequest, res, next) => {
     try {
       const application = await applicationService.createApplication(req.user!.id, req.body);
-      res.json({ application });
+      res.status(201).json({ application });
     } catch (err) {
       next(err);
     }
@@ -489,7 +489,8 @@ const handleStatusUpdate = async (req: AuthenticatedRequest, res: Response, next
     const application = await applicationService.updateApplicationStatus(
       req.user!.id,
       req.params.id,
-      req.body.status
+      req.body.status,
+      req.body.note
     );
     res.json({ application });
   } catch (err) {
