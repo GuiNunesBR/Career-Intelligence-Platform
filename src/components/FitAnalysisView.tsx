@@ -8,6 +8,7 @@ import {
   TrendingUp,
   BookmarkPlus,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 
 const DIMENSION_LABELS: Array<[keyof FitDimensions, string]> = [
@@ -24,7 +25,10 @@ const DIMENSION_LABELS: Array<[keyof FitDimensions, string]> = [
 
 interface FitAnalysisViewProps {
   job: Job;
+  jobs?: Job[];
   analysis: FitAnalysis;
+  onSelectJob?: (jobId: string) => void;
+  onDeleteJob?: (jobId: string) => Promise<void> | void;
   onNavigateToTailoring: (jobId: string) => void;
   onSaveAsApplication: (jobId: string) => void;
   onReanalyze: (jobId: string) => void;
@@ -33,13 +37,17 @@ interface FitAnalysisViewProps {
 
 export const FitAnalysisView: React.FC<FitAnalysisViewProps> = ({
   job,
+  jobs = [],
   analysis,
+  onSelectJob,
+  onDeleteJob,
   onNavigateToTailoring,
   onSaveAsApplication,
   onReanalyze,
   isReanalyzing,
 }) => {
   const [filterType, setFilterType] = useState<string>('all');
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const filteredMatrix = analysis.evidenceMatrix.filter((item) => {
     if (filterType === 'all') return true;
@@ -84,6 +92,23 @@ export const FitAnalysisView: React.FC<FitAnalysisViewProps> = ({
     <div className="space-y-6">
       {/* Header & Job Meta */}
       <div className="bg-white border border-neutral-200 rounded-lg p-6">
+        {jobs.length > 1 && onSelectJob && (
+          <div className="mb-3 pb-3 border-b border-neutral-100 flex items-center justify-between gap-2 text-xs">
+            <span className="text-neutral-500 font-medium">Vaga selecionada:</span>
+            <select
+              value={job.id}
+              onChange={(e) => onSelectJob(e.target.value)}
+              className="border border-neutral-300 rounded px-2.5 py-1 bg-white text-neutral-800 max-w-md w-full sm:w-auto"
+              aria-label="Selecionar vaga analisada"
+            >
+              {jobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title} — {j.company} ({j.location})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-neutral-100">
           <div>
             <div className="flex items-center gap-2 text-xs text-neutral-500 mb-1">
@@ -101,7 +126,7 @@ export const FitAnalysisView: React.FC<FitAnalysisViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               onClick={() => onReanalyze(job.id)}
               disabled={isReanalyzing}
@@ -126,6 +151,25 @@ export const FitAnalysisView: React.FC<FitAnalysisViewProps> = ({
               <span>Gerar CV Sob Medida</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+
+            {onDeleteJob && (
+              <button
+                onClick={async () => {
+                  setIsDeleting(true);
+                  try {
+                    await onDeleteJob(job.id);
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                disabled={isDeleting}
+                className="p-2 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 border border-neutral-200 rounded transition-colors disabled:opacity-50"
+                title="Excluir vaga"
+                aria-label="Excluir vaga"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

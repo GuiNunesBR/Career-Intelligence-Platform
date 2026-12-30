@@ -59,6 +59,20 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  const resetSessionState = () => {
+    setCurrentUser(null);
+    setImportReport(null);
+    setLake(null);
+    setJobs([]);
+    setApplications([]);
+    setBackgroundJobs([]);
+    setSelectedJobId(null);
+    setCurrentAnalysis(null);
+    setCurrentCV(null);
+    setCoverLetter(null);
+    setActiveTab('lake');
+  };
+
   const handleManualLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!loginEmail.trim() || !loginPassword) return;
@@ -69,9 +83,10 @@ export default function App() {
         email: loginEmail.trim(),
         password: loginPassword,
       });
+      resetSessionState();
       setStoredSession(session);
       setCurrentUser(user);
-      await loadUserData(user.id);
+      await loadUserData(user.id, null);
       showToast(`Bem-vindo, ${user.name}!`);
     } catch (err: any) {
       setLoginError(err.message || 'Credenciais inválidas');
@@ -99,11 +114,7 @@ export default function App() {
   // Expired or revoked session: back to the login form
   useEffect(() => {
     const onExpired = () => {
-      setCurrentUser(null);
-      setLake(null);
-      setJobs([]);
-      setApplications([]);
-      setBackgroundJobs([]);
+      resetSessionState();
       showToast('Sua sessão expirou. Entre novamente.', 'error');
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
@@ -135,7 +146,7 @@ export default function App() {
   }, [backgroundJobs]);
 
   // Load all isolated records for the target user
-  const loadUserData = async (_userId: string) => {
+  const loadUserData = async (_userId: string, preferredJobId: string | null = selectedJobId) => {
     setIsSyncing(true);
     try {
       const [lakeRes, jobsRes, appsRes, bgRes] = await Promise.all([
@@ -145,16 +156,24 @@ export default function App() {
         api.getBackgroundJobs(),
       ]);
 
+      const userJobs = jobsRes.jobs || [];
       setLake(lakeRes.lake);
-      setJobs(jobsRes.jobs);
+      setJobs(userJobs);
       setApplications(appsRes.applications);
       setBackgroundJobs(bgRes.backgroundJobs);
 
-      // Pre-select first job if exists
-      if ((jobsRes.jobs || []).length > 0 && !selectedJobId) {
-        const firstJob = (jobsRes.jobs || [])[0];
-        setSelectedJobId(firstJob.id);
-        loadJobArtifacts(firstJob.id);
+      if (userJobs.length === 0) {
+        setSelectedJobId(null);
+        setCurrentAnalysis(null);
+        setCurrentCV(null);
+        setCoverLetter(null);
+      } else {
+        const targetId =
+          preferredJobId && userJobs.some((j) => j.id === preferredJobId)
+            ? preferredJobId
+            : userJobs[0].id;
+        setSelectedJobId(targetId);
+        await loadJobArtifacts(targetId);
       }
     } catch (err) {
       console.error('Failed to load user data:', err);
@@ -180,25 +199,17 @@ export default function App() {
 
   const handleLogout = async () => {
     await api.logout();
-    setCurrentUser(null);
-    setLake(null);
-    setJobs([]);
-    setApplications([]);
-    setBackgroundJobs([]);
+    resetSessionState();
     showToast('Sessão encerrada com sucesso.');
   };
 
   // Create new user account
   const handleCreateUser = async (email: string, name: string, role: string, password: string) => {
     const { session, user } = await api.register(email, name, role, password);
+    resetSessionState();
     setStoredSession(session);
     setCurrentUser(user);
-    setSelectedJobId(null);
-    setCurrentAnalysis(null);
-    setCurrentCV(null);
-    setCoverLetter(null);
-    setActiveTab('lake');
-    await loadUserData(user.id);
+    await loadUserData(user.id, null);
     showToast(`Conta criada com sucesso para ${user.name}!`);
   };
 
@@ -471,11 +482,42 @@ export default function App() {
     showToast('Escolha um agente de busca e clique em "Executar Busca Agora".', 'info');
   };
 
+  const handleSelectJob = (jobId: string) => {
+    setSelectedJobId(jobId);
+    setCurrentAnalysis(null);
+    setCurrentCV(null);
+    setCoverLetter(null);
+    loadJobArtifacts(jobId);
+  };
+
+  const handleDeleteJob = async (jobId: string) => {
+    try {
+      await api.deleteJob(jobId);
+      const remainingJobs = jobs.filter((j) => j.id !== jobId);
+      setJobs(remainingJobs);
+      setApplications((prev) => prev.filter((a) => a.jobId !== jobId));
+
+      const activeId = selectedJob?.id;
+      if (activeId === jobId) {
+        const nextJob = remainingJobs[0] || null;
+        setSelectedJobId(nextJob ? nextJob.id : null);
+        setCurrentAnalysis(null);
+        setCurrentCV(null);
+        setCoverLetter(null);
+        if (nextJob) {
+          await loadJobArtifacts(nextJob.id);
+        }
+      }
+      showToast('Vaga removida do perfil.');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível remover a vaga.', 'error');
+    }
+  };
+
   // Navigation router
   const handleNavigate = (tab: string, jobId?: string) => {
     if (jobId) {
-      setSelectedJobId(jobId);
-      loadJobArtifacts(jobId);
+      handleSelectJob(jobId);
     }
     setActiveTab(tab);
   };
@@ -587,6 +629,7 @@ export default function App() {
                 applications={applications}
                 backgroundJobs={backgroundJobs}
                 onNavigate={handleNavigate}
+                onDeleteJob={handleDeleteJob}
                 onRunAudit={handleRunAudit}
                 onTriggerNightWorker={handleTriggerNightWorker}
                 onTriggerJobSearch={handleTriggerJobSearch}
@@ -610,9 +653,13 @@ export default function App() {
 
             {activeTab === 'analyzer' && (
               <JobAnalyzerView
+                jobs={jobs}
+                selectedJobId={selectedJob?.id || null}
                 onAnalyzeJobText={handleAnalyzeJobText}
                 onQueueAnalysis={handleQueueAnalysis}
                 onViewAnalysis={(jobId) => handleNavigate('fit_analysis', jobId)}
+                onNavigateToTailoring={(jobId) => handleNavigate('tailoring', jobId)}
+                onDeleteJob={handleDeleteJob}
                 isLoading={isAnalyzingJob}
               />
             )}
@@ -621,12 +668,57 @@ export default function App() {
               selectedJob && currentAnalysis ? (
                 <FitAnalysisView
                   job={selectedJob}
+                  jobs={jobs}
                   analysis={currentAnalysis}
+                  onSelectJob={handleSelectJob}
+                  onDeleteJob={handleDeleteJob}
                   onNavigateToTailoring={(jobId) => handleNavigate('tailoring', jobId)}
                   onSaveAsApplication={handleSaveAsApplication}
                   onReanalyze={handleReanalyzeJob}
                   isReanalyzing={isAnalyzingJob}
                 />
+              ) : selectedJob ? (
+                <div className="bg-white border border-neutral-200 rounded-lg p-8 text-center text-xs text-neutral-600 space-y-4">
+                  {jobs.length > 1 && (
+                    <div className="flex items-center justify-center gap-2 pb-3 border-b border-neutral-100">
+                      <span className="text-neutral-500">Vaga selecionada:</span>
+                      <select
+                        value={selectedJob.id}
+                        onChange={(e) => handleSelectJob(e.target.value)}
+                        className="border border-neutral-300 rounded px-2.5 py-1 bg-white text-neutral-800 max-w-sm"
+                      >
+                        {jobs.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            {j.title} — {j.company}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-sm font-semibold text-neutral-900">
+                      {selectedJob.title} · {selectedJob.company}
+                    </p>
+                    <p className="text-neutral-500 mt-1">
+                      Esta vaga está salva no perfil, mas ainda não possui análise de fit calculada.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      onClick={() => handleReanalyzeJob(selectedJob.id)}
+                      disabled={isAnalyzingJob}
+                      className="px-4 py-2 bg-neutral-900 text-white rounded font-semibold hover:bg-neutral-800 disabled:opacity-50"
+                    >
+                      {isAnalyzingJob ? 'Analisando Fit...' : 'Executar Análise de Fit'}
+                    </button>
+                    <button
+                      onClick={() => handleDeleteJob(selectedJob.id)}
+                      className="px-3.5 py-2 border border-rose-200 text-rose-700 hover:bg-rose-50 rounded font-medium"
+                    >
+                      Excluir Vaga
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="bg-white border border-neutral-200 rounded-lg p-12 text-center text-xs text-neutral-500 space-y-3">
                   <p>Nenhuma análise selecionada no momento.</p>
@@ -644,9 +736,12 @@ export default function App() {
               selectedJob ? (
                 <TailoringView
                   job={selectedJob}
+                  jobs={jobs}
                   lake={lake}
                   currentCV={currentCV}
                   coverLetter={coverLetter}
+                  onSelectJob={handleSelectJob}
+                  onDeleteJob={handleDeleteJob}
                   onGenerateCV={handleGenerateCV}
                   onGenerateCoverLetter={handleGenerateCoverLetter}
                   isGenerating={isGeneratingCV}
