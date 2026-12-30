@@ -8,10 +8,21 @@ import {
   CoverLetter,
   Application,
   BackgroundJob,
+  UserAutomation,
+  AutomationType,
+  AutomationSchedule,
   ApplicationStatus,
   TailoringMode,
 } from './shared/types.js';
-import { api, authFetch, getStoredToken, setStoredSession, SESSION_EXPIRED_EVENT } from './lib/api.js';
+import {
+  api,
+  authFetch,
+  getStoredToken,
+  setStoredSession,
+  SESSION_EXPIRED_EVENT,
+  SavedSearch,
+  SearchFrequency,
+} from './lib/api.js';
 import { TopBar } from './components/TopBar.js';
 import { DashboardView } from './components/DashboardView.js';
 import { CareerLakeView } from './components/CareerLakeView.js';
@@ -20,6 +31,7 @@ import { FitAnalysisView } from './components/FitAnalysisView.js';
 import { TailoringView } from './components/TailoringView.js';
 import { ApplicationsView } from './components/ApplicationsView.js';
 import { JobSearchView } from './components/JobSearchView.js';
+import { BackgroundJobsView } from './components/BackgroundJobsView.js';
 import { NewUserModal } from './components/NewUserModal.js';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
@@ -35,6 +47,8 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [backgroundJobs, setBackgroundJobs] = useState<BackgroundJob[]>([]);
+  const [automations, setAutomations] = useState<UserAutomation[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
 
   // Selected Job for Deep Analysis & Tailoring
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -104,6 +118,8 @@ export default function App() {
       setJobs([]);
       setApplications([]);
       setBackgroundJobs([]);
+      setAutomations([]);
+      setSavedSearches([]);
       showToast('Sua sessão expirou. Entre novamente.', 'error');
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
@@ -138,17 +154,21 @@ export default function App() {
   const loadUserData = async (_userId: string) => {
     setIsSyncing(true);
     try {
-      const [lakeRes, jobsRes, appsRes, bgRes] = await Promise.all([
+      const [lakeRes, jobsRes, appsRes, bgRes, autoRes, agentsRes] = await Promise.all([
         api.getLake(),
         api.getJobs(),
         api.getApplications(),
         api.getBackgroundJobs(),
+        api.getAutomations(),
+        api.getSearchAgents(),
       ]);
 
       setLake(lakeRes.lake);
       setJobs(jobsRes.jobs);
       setApplications(appsRes.applications);
       setBackgroundJobs(bgRes.backgroundJobs);
+      setAutomations(autoRes.automations || []);
+      setSavedSearches((agentsRes.agents || []).filter((a) => a.plan));
 
       // Pre-select first job if exists
       if ((jobsRes.jobs || []).length > 0 && !selectedJobId) {
@@ -185,6 +205,8 @@ export default function App() {
     setJobs([]);
     setApplications([]);
     setBackgroundJobs([]);
+    setAutomations([]);
+    setSavedSearches([]);
     showToast('Sessão encerrada com sucesso.');
   };
 
@@ -350,7 +372,7 @@ export default function App() {
       setBackgroundJobs((prev) => [backgroundJob, ...prev]);
 
       showToast(`Análise de "${job.title}" enviada para a fila de segundo plano!`, 'info');
-      setActiveTab('job_search');
+      setActiveTab('automations');
     } catch (err: any) {
       showToast(err.message || 'Não foi possível interpretar a vaga.', 'error');
     } finally {
@@ -455,14 +477,104 @@ export default function App() {
     showToast(`Tarefa "${jobType}" adicionada à fila assíncrona!`);
   };
 
+  const handleRefreshWorkerState = async () => {
+    const [freshBg, freshAuto, freshAgents] = await Promise.all([
+      api.getBackgroundJobs(),
+      api.getAutomations(),
+      api.getSearchAgents(),
+    ]);
+    setBackgroundJobs(freshBg.backgroundJobs);
+    setAutomations(freshAuto.automations || []);
+    setSavedSearches((freshAgents.agents || []).filter((a) => a.plan));
+  };
+
+  const handleCancelBackgroundJob = async (jobId: string) => {
+    try {
+      const { job } = await api.cancelBackgroundJob(jobId);
+      setBackgroundJobs((prev) => prev.map((j) => (j.id === jobId ? job : j)));
+      showToast('Job cancelado.');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível cancelar o job.', 'error');
+    }
+  };
+
+  const handleRetryBackgroundJob = async (jobId: string) => {
+    try {
+      const { job } = await api.retryBackgroundJob(jobId);
+      setBackgroundJobs((prev) => prev.map((j) => (j.id === jobId ? job : j)));
+      showToast('Job reenfileirado para nova tentativa.');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível reenfileirar o job.', 'error');
+    }
+  };
+
+  const handleCreateAutomation = async (data: {
+    type: AutomationType;
+    schedule: AutomationSchedule;
+    enabled?: boolean;
+  }) => {
+    try {
+      const { automation } = await api.createAutomation(data);
+      setAutomations((prev) => [automation, ...prev]);
+      showToast('Automação recorrente agendada com sucesso!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível criar a automação.', 'error');
+    }
+  };
+
+  const handleToggleAutomation = async (id: string, enabled: boolean) => {
+    try {
+      const { automation } = await api.updateAutomation(id, { enabled });
+      setAutomations((prev) => prev.map((a) => (a.id === id ? automation : a)));
+      showToast(enabled ? 'Automação ativada.' : 'Automação pausada.');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar a automação.', 'error');
+    }
+  };
+
+  const handleDeleteAutomation = async (id: string) => {
+    try {
+      await api.deleteAutomation(id);
+      setAutomations((prev) => prev.filter((a) => a.id !== id));
+      showToast('Automação removida.');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível remover a automação.', 'error');
+    }
+  };
+
+  const handleTriggerAutomation = async (id: string) => {
+    try {
+      const { automation } = await api.triggerAutomation(id);
+      setAutomations((prev) => prev.map((a) => (a.id === id ? automation : a)));
+      const freshBg = await api.getBackgroundJobs();
+      setBackgroundJobs(freshBg.backgroundJobs);
+      showToast('Automação disparada e adicionada à fila!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível disparar a automação.', 'error');
+    }
+  };
+
+  const handleUpdateSearchSchedule = async (
+    id: string,
+    updates: { frequency?: SearchFrequency; isActive?: boolean }
+  ) => {
+    try {
+      const { agent } = await api.updateSearchAgent(id, updates);
+      setSavedSearches((prev) => prev.map((s) => (s.id === id ? agent : s)));
+      showToast('Agendamento da busca atualizado!');
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível atualizar o agendamento da busca.', 'error');
+    }
+  };
+
   const handleRunAudit = () => {
     handleTriggerBackgroundJob('evidence_audit');
-    setActiveTab('job_search');
+    setActiveTab('automations');
   };
 
   const handleTriggerNightWorker = () => {
     handleTriggerBackgroundJob('nightly_analysis');
-    setActiveTab('job_search');
+    setActiveTab('automations');
   };
 
   // A search needs an agent (roles, levels, location): open the search tab to pick or create one
@@ -678,15 +790,28 @@ export default function App() {
               <JobSearchView
                 jobs={backgroundJobs}
                 onTriggerJob={handleTriggerBackgroundJob}
-                onRefresh={async () => {
-                  const [freshBg] = await Promise.all([
-                    api.getBackgroundJobs()
-                  ]);
-                  setBackgroundJobs(freshBg.backgroundJobs);
-                }}
+                onRefresh={handleRefreshWorkerState}
                 userId={currentUser.id}
                 onNavigate={handleNavigate}
                 onSaveAsApplication={handleSaveAsApplication}
+              />
+            )}
+
+            {activeTab === 'automations' && (
+              <BackgroundJobsView
+                jobs={backgroundJobs}
+                automations={automations}
+                savedSearches={savedSearches}
+                onTriggerJob={handleTriggerBackgroundJob}
+                onCancelJob={handleCancelBackgroundJob}
+                onRetryJob={handleRetryBackgroundJob}
+                onCreateAutomation={handleCreateAutomation}
+                onToggleAutomation={handleToggleAutomation}
+                onDeleteAutomation={handleDeleteAutomation}
+                onTriggerAutomation={handleTriggerAutomation}
+                onUpdateSearchSchedule={handleUpdateSearchSchedule}
+                onRefresh={handleRefreshWorkerState}
+                userId={currentUser.id}
               />
             )}
           </>

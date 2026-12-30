@@ -142,12 +142,17 @@ export interface SearchRunDetail {
   alreadySaved: SearchRunItem[];
 }
 
+export type SearchFrequency = 'manual' | '1h' | '3h' | 'daily';
+
 export interface SavedSearch {
   id: string;
   name: string;
   prompt?: string | null;
   plan?: SearchPlan | null;
   roles: string[];
+  frequency: SearchFrequency;
+  isActive: boolean;
+  lastRunAt?: string | null;
   createdAt: string;
 }
 
@@ -331,8 +336,10 @@ export const api = {
 
   // Search Agents
   getSearchAgents: () => request<{ agents: SavedSearch[] }>('/api/search-agents'),
-  createSearchAgent: (data: { name: string; prompt?: string; plan: SearchPlan }) =>
+  createSearchAgent: (data: { name: string; prompt?: string; plan: SearchPlan; frequency?: SearchFrequency }) =>
     request<{ agent: SavedSearch }>('/api/search-agents', { method: 'POST', body: JSON.stringify(data) }),
+  updateSearchAgent: (id: string, updates: { name?: string; frequency?: SearchFrequency; isActive?: boolean }) =>
+    request<{ agent: SavedSearch }>(`/api/search-agents/${id}`, { method: 'PUT', body: JSON.stringify(updates) }),
 
   // Prompt-driven job search
   planJobSearch: (prompt: string) =>

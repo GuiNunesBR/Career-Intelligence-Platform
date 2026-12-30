@@ -92,6 +92,12 @@ export const SearchAgentCreateSchema = z.object({
   frequency: z.enum(['manual', '1h', '3h', 'daily']).default('manual'),
 });
 
+export const SearchAgentUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  frequency: z.enum(['manual', '1h', '3h', 'daily']).optional(),
+  isActive: z.boolean().optional(),
+});
+
 export const JobParseSchema = z.object({
   text: z.string().min(10, 'Job description text must be at least 10 characters'),
 });

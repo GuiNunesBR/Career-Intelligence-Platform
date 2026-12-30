@@ -27,6 +27,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     { id: 'analyzer', label: 'Analisar Vaga' },
     { id: 'applications', label: 'Candidaturas' },
     { id: 'job_search', label: 'Busca por Vagas' },
+    { id: 'automations', label: 'Automações' },
   ];
 
   return (
