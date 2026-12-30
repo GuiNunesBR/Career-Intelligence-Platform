@@ -25,6 +25,7 @@ import {
   EvidenceCreateSchema,
   JobParseSchema,
   SearchAgentCreateSchema,
+  SearchAgentUpdateSchema,
   SearchPromptSchema,
   SearchRunSchema,
   JobCreateSchema,
@@ -699,6 +700,23 @@ apiRouter.post('/search-agents', authMiddleware, validateBody(SearchAgentCreateS
   }
 });
 
+apiRouter.put(
+  '/search-agents/:id',
+  authMiddleware,
+  validateBody(SearchAgentUpdateSchema),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const agent = await searchAgentRepository.update(req.params.id, req.user!.id, req.body);
+      if (!agent) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Busca salva não encontrada.' } });
+      }
+      res.json({ agent });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 // ==========================================
 // 8. PROMPT-DRIVEN JOB SEARCH
 // ==========================================
@@ -800,7 +818,10 @@ apiRouter.get('/job-search/runs/:id', authMiddleware, async (req: AuthenticatedR
 
 apiRouter.delete('/search-agents/:id', authMiddleware, async (req: AuthenticatedRequest, res, next) => {
   try {
-    await searchAgentRepository.delete(req.params.id, req.user!.id);
+    const deleted = await searchAgentRepository.delete(req.params.id, req.user!.id);
+    if (!deleted) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Busca salva não encontrada.' } });
+    }
     res.json({ success: true });
   } catch (err) {
     next(err);

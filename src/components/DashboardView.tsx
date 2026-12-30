@@ -316,10 +316,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-neutral-100">
               <span className="text-xs font-semibold text-neutral-900">Background Worker</span>
               <button
-                onClick={() => onNavigate('worker')}
+                onClick={() => onNavigate('automations')}
                 className="text-xs text-neutral-500 hover:text-neutral-900"
               >
-                Ver fila
+                Ver fila &amp; automações
               </button>
             </div>
 
@@ -338,7 +338,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onClick={onTriggerJobSearch}
                 className="w-full py-2 px-3 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded transition-colors text-center"
               >
-                Ativar Agent: Buscar Vagas Automáticas (V1 Mock)
+                Buscar Vagas Automáticas via Prompt
               </button>
             </div>
           </div>

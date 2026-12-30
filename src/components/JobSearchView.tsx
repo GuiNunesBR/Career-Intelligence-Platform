@@ -323,6 +323,7 @@ export const JobSearchView: React.FC<JobSearchViewProps> = ({ jobs, onRefresh, o
   const [error, setError] = useState<string | null>(null);
 
   const [saved, setSaved] = useState<SavedSearch[]>([]);
+  const [saveFrequency, setSaveFrequency] = useState<'manual' | '1h' | '3h' | 'daily'>('manual');
   const [runs, setRuns] = useState<SearchRunSummary[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SearchRunDetail | null>(null);
@@ -405,7 +406,7 @@ export const JobSearchView: React.FC<JobSearchViewProps> = ({ jobs, onRefresh, o
     const name = window.prompt('Nome desta busca:', plan.terms.slice(0, 2).join(', '));
     if (!name) return;
     try {
-      await api.createSearchAgent({ name, prompt, plan });
+      await api.createSearchAgent({ name, prompt, plan, frequency: saveFrequency });
       await loadSaved();
     } catch (e: any) {
       setError(e.message || 'Não foi possível salvar a busca.');
@@ -454,7 +455,7 @@ export const JobSearchView: React.FC<JobSearchViewProps> = ({ jobs, onRefresh, o
           </button>
           {saved.length > 0 && <span className="text-[11px] text-neutral-400 ml-2">Buscas salvas:</span>}
           {saved.map((s) => (
-            <span key={s.id} className="inline-flex items-center gap-1 border border-neutral-200 rounded text-[11px] bg-neutral-50">
+            <span key={s.id} className="inline-flex items-center gap-1 border border-neutral-200 rounded text-[11px] bg-neutral-50 pr-1">
               <button
                 onClick={() => {
                   setPlan(s.plan!);
@@ -466,6 +467,26 @@ export const JobSearchView: React.FC<JobSearchViewProps> = ({ jobs, onRefresh, o
               >
                 {s.name}
               </button>
+              <select
+                aria-label={`Frequência de ${s.name}`}
+                value={s.frequency || 'manual'}
+                onChange={async (e) => {
+                  const frequency = e.target.value as 'manual' | '1h' | '3h' | 'daily';
+                  try {
+                    await api.updateSearchAgent(s.id, { frequency, isActive: true });
+                    await loadSaved();
+                  } catch (err: any) {
+                    setError(err.message || 'Não foi possível atualizar agendamento.');
+                  }
+                }}
+                className="bg-transparent text-[10px] text-neutral-600 border-l border-neutral-200 pl-1 py-0.5 focus:outline-none"
+                title="Agendamento automático"
+              >
+                <option value="manual">Manual</option>
+                <option value="1h">A cada 1h</option>
+                <option value="3h">A cada 3h</option>
+                <option value="daily">Diária</option>
+              </select>
               <button onClick={() => handleRun(s.plan!, s.prompt || undefined)} disabled={!!activeRun} className="px-1 text-emerald-700 hover:text-emerald-900 disabled:opacity-40" title="Rodar agora">
                 <Play className="w-3 h-3" />
               </button>
@@ -490,7 +511,7 @@ export const JobSearchView: React.FC<JobSearchViewProps> = ({ jobs, onRefresh, o
         <div className="bg-white border border-neutral-200 rounded-lg p-5">
           <h2 className="text-sm font-bold text-neutral-900 mb-4">Plano da busca <span className="font-normal text-neutral-400 text-xs">· revise e ajuste antes de rodar</span></h2>
           <PlanEditor plan={plan} suggested={suggested} onChange={setPlan} />
-          <div className="flex gap-2 mt-5 pt-4 border-t border-neutral-100">
+          <div className="flex flex-wrap items-center gap-2 mt-5 pt-4 border-t border-neutral-100">
             <button
               onClick={() => handleRun(plan, prompt || undefined)}
               disabled={isStarting || !!activeRun || !plan.terms.length}
@@ -498,6 +519,17 @@ export const JobSearchView: React.FC<JobSearchViewProps> = ({ jobs, onRefresh, o
             >
               <Play className="w-3.5 h-3.5" /> {activeRun ? 'Busca em andamento…' : isStarting ? 'Iniciando…' : 'Buscar vagas'}
             </button>
+            <select
+              value={saveFrequency}
+              onChange={(e) => setSaveFrequency(e.target.value as 'manual' | '1h' | '3h' | 'daily')}
+              className="border border-neutral-300 rounded px-2.5 py-2 text-xs bg-white text-neutral-700"
+              aria-label="Frequência ao salvar busca"
+            >
+              <option value="manual">Salvar como Manual</option>
+              <option value="1h">Agendar a cada 1h</option>
+              <option value="3h">Agendar a cada 3h</option>
+              <option value="daily">Agendar diariamente</option>
+            </select>
             <button onClick={handleSave} disabled={!plan.terms.length} className="px-3 py-2 border border-neutral-300 rounded text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 inline-flex items-center gap-1.5">
               <Save className="w-3.5 h-3.5" /> Salvar busca
             </button>

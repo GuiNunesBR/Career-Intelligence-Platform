@@ -1,5 +1,13 @@
 import { automationRepository, queueService } from '../container.js';
+import { searchAgentRepository } from '../repositories/sqlite.search_agent.repository.js';
 import { calculateNextRun } from '../services/automation.service.js';
+import { sanitizePlan } from '../services/job-search.service.js';
+
+const SEARCH_FREQUENCY_MS: Record<string, number> = {
+  '1h': 60 * 60 * 1000,
+  '3h': 3 * 60 * 60 * 1000,
+  daily: 24 * 60 * 60 * 1000,
+};
 
 export class AutomationScheduler {
   private timer: NodeJS.Timeout | null = null;
@@ -28,6 +36,44 @@ export class AutomationScheduler {
       clearInterval(this.timer);
       this.timer = null;
     }
+  }
+
+  /** Evaluates active non-manual search agents and enqueues due job_search_agent runs. */
+  public async checkScheduledSearchAgents(now: Date = new Date()): Promise<number> {
+    const scheduledAgents = await searchAgentRepository.getActiveScheduledAgents();
+    let enqueued = 0;
+
+    for (const agent of scheduledAgents) {
+      const intervalMs = SEARCH_FREQUENCY_MS[agent.frequency];
+      if (!intervalMs) continue;
+
+      const lastRunMs = agent.lastRunAt ? Date.parse(agent.lastRunAt) : 0;
+      if (lastRunMs && now.getTime() - lastRunMs < intervalMs) continue;
+
+      const plan = agent.plan ? sanitizePlan(agent.plan as any) : null;
+      if (!plan || !plan.terms.length) continue;
+
+      // Never overlap two search runs for the same user
+      const userJobs = await queueService.getJobs(agent.userId);
+      const hasActiveSearch = userJobs.some(
+        (j) => j.jobType === 'job_search_agent' && (j.status === 'queued' || j.status === 'running')
+      );
+      if (hasActiveSearch) continue;
+
+      const bucket = Math.floor(now.getTime() / intervalMs);
+      const idempotencyKey = `search_agent:${agent.userId}:${agent.id}:${bucket}`;
+      await queueService.enqueueJob(
+        agent.userId,
+        'job_search_agent',
+        { plan, prompt: agent.prompt || null, searchAgentId: agent.id, automated: true },
+        undefined,
+        idempotencyKey
+      );
+      await searchAgentRepository.markLastRun(agent.id, agent.userId, now.toISOString());
+      enqueued++;
+    }
+
+    return enqueued;
   }
 
   public async checkAutomations(): Promise<void> {
@@ -63,6 +109,8 @@ export class AutomationScheduler {
           await automationRepository.saveAutomation(auto.userId, auto);
         }
       }
+
+      await this.checkScheduledSearchAgents(now);
     } catch (err) {
       console.error('Error in automation scheduler:', err);
     } finally {
