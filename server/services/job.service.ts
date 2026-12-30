@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { IJobRepository } from '../repositories/interfaces.js';
 import { Job } from '../../src/shared/types.js';
 
@@ -19,7 +20,7 @@ export class JobService {
     const now = new Date().toISOString();
     const newJob: Job = {
       ...jobData,
-      id: jobData.id || `job_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      id: jobData.id || `job_${randomUUID()}`,
       userId,
       createdAt: now,
       updatedAt: now,

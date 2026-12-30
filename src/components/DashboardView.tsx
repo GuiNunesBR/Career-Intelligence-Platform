@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { User, UserCareerLake, Job, Application, BackgroundJob } from '../shared/types.js';
 import {
   Database,
@@ -7,7 +7,9 @@ import {
   Clock,
   ArrowRight,
   ShieldAlert,
-  } from 'lucide-react';
+  Search,
+  Trash2,
+} from 'lucide-react';
 
 interface DashboardViewProps {
   user: User;
@@ -16,6 +18,7 @@ interface DashboardViewProps {
   applications: Application[];
   backgroundJobs: BackgroundJob[];
   onNavigate: (tab: string, jobId?: string) => void;
+  onDeleteJob?: (jobId: string) => Promise<void> | void;
   onRunAudit: () => void;
   onTriggerNightWorker: () => void;
   onTriggerJobSearch: () => void;
@@ -28,10 +31,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   applications,
   backgroundJobs,
   onNavigate,
+  onDeleteJob,
   onRunAudit,
   onTriggerNightWorker,
   onTriggerJobSearch,
 }) => {
+  const [jobQuery, setJobQuery] = useState('');
+  const [seniorityFilter, setSeniorityFilter] = useState('all');
+  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+
+  const seniorities = useMemo(
+    () => Array.from(new Set(jobs.map((j) => j.seniority).filter(Boolean))),
+    [jobs]
+  );
+
+  const filteredJobs = useMemo(() => {
+    const q = jobQuery.trim().toLowerCase();
+    return jobs.filter((job) => {
+      if (seniorityFilter !== 'all' && job.seniority !== seniorityFilter) return false;
+      if (!q) return true;
+      return (
+        job.title.toLowerCase().includes(q) ||
+        job.company.toLowerCase().includes(q) ||
+        job.location.toLowerCase().includes(q)
+      );
+    });
+  }, [jobs, jobQuery, seniorityFilter]);
+
+  const handleDelete = async (job: Job) => {
+    if (!onDeleteJob) return;
+    setDeletingJobId(job.id);
+    try {
+      await onDeleteJob(job.id);
+    } finally {
+      setDeletingJobId(null);
+    }
+  };
+
   const directEvidences = lake.evidences.filter((e) => e.type === 'direct').length;
   const transferableEvidences = lake.evidences.filter((e) => e.type === 'transferable').length;
   const metricsCount = lake.evidences.filter((e) => Boolean(e.metric)).length;
@@ -239,6 +275,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
             </div>
 
+            {jobs.length > 0 && (
+              <div className="mt-4 mb-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 text-xs">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={jobQuery}
+                    onChange={(e) => setJobQuery(e.target.value)}
+                    placeholder="Filtrar por cargo, empresa ou local..."
+                    className="w-full pl-8 pr-3 py-1.5 border border-neutral-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-neutral-900"
+                  />
+                </div>
+                {seniorities.length > 1 && (
+                  <select
+                    value={seniorityFilter}
+                    onChange={(e) => setSeniorityFilter(e.target.value)}
+                    className="border border-neutral-300 rounded px-2.5 py-1.5 bg-white text-neutral-700"
+                    aria-label="Filtrar por senioridade"
+                  >
+                    <option value="all">Todas senioridades</option>
+                    {seniorities.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                )}
+                {(jobQuery.trim() || seniorityFilter !== 'all') && (
+                  <span className="text-[11px] font-mono text-neutral-500">
+                    {filteredJobs.length} de {jobs.length}
+                  </span>
+                )}
+              </div>
+            )}
+
             {jobs.length === 0 ? (
               <div className="py-8 text-center text-xs text-neutral-500">
                 <p>Nenhuma vaga cadastrada neste perfil ainda.</p>
@@ -249,12 +318,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   Colar Descrição de Vaga
                 </button>
               </div>
+            ) : filteredJobs.length === 0 ? (
+              <div className="py-8 text-center text-xs text-neutral-500">
+                <p>Nenhuma vaga corresponde ao filtro informado.</p>
+              </div>
             ) : (
               <div className="divide-y divide-neutral-100">
-                {jobs.map((job) => (
+                {filteredJobs.map((job) => (
                   <div
                     key={job.id}
-                    className="py-3.5 flex items-center justify-between hover:bg-neutral-50 -mx-2 px-2 rounded-md transition-colors"
+                    className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-neutral-50 -mx-2 px-2 rounded-md transition-colors"
                   >
                     <div className="max-w-md">
                       <div className="flex items-center gap-2 text-xs text-neutral-500">
@@ -285,6 +358,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         Gerar CV
                       </button>
+                      {onDeleteJob && (
+                        <button
+                          onClick={() => handleDelete(job)}
+                          disabled={deletingJobId === job.id}
+                          className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors disabled:opacity-50"
+                          title={`Excluir vaga ${job.title}`}
+                          aria-label={`Excluir vaga ${job.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

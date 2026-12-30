@@ -12,7 +12,8 @@ import {
   Download,
   Check,
   RefreshCw,
-  } from 'lucide-react';
+  Trash2,
+} from 'lucide-react';
 import { api, AtsCheckResult } from '../lib/api.js';
 
 /** Plain-text version of the CV (same content and order as the PDF), for pasting into forms. */
@@ -33,9 +34,12 @@ function cvToPlainText(cv: TailoredCV, lake: UserCareerLake): string {
 
 interface TailoringViewProps {
   job: Job;
+  jobs?: Job[];
   lake: UserCareerLake;
   currentCV: TailoredCV | null;
   coverLetter: CoverLetter | null;
+  onSelectJob?: (jobId: string) => void;
+  onDeleteJob?: (jobId: string) => Promise<void> | void;
   onGenerateCV: (jobId: string, mode: TailoringMode, language?: string) => Promise<void>;
   onGenerateCoverLetter: (jobId: string) => Promise<void>;
   isGenerating?: boolean;
@@ -43,9 +47,12 @@ interface TailoringViewProps {
 
 export const TailoringView: React.FC<TailoringViewProps> = ({
   job,
+  jobs = [],
   lake,
   currentCV,
   coverLetter,
+  onSelectJob,
+  onDeleteJob,
   onGenerateCV,
   onGenerateCoverLetter,
   isGenerating,
@@ -56,6 +63,7 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
   const [selectedLanguage, setSelectedLanguage] = useState<string>(currentCV?.language || 'pt-br');
   const [copied, setCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [ats, setAts] = useState<AtsCheckResult | null>(null);
   const [atsState, setAtsState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -113,6 +121,23 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
     <div className="space-y-6">
       {/* Top Banner */}
       <div className="bg-white border border-neutral-200 rounded-lg p-6">
+        {jobs.length > 1 && onSelectJob && (
+          <div className="mb-3 pb-3 border-b border-neutral-100 flex items-center justify-between gap-2 text-xs">
+            <span className="text-neutral-500 font-medium">Vaga selecionada:</span>
+            <select
+              value={job.id}
+              onChange={(e) => onSelectJob(e.target.value)}
+              className="border border-neutral-300 rounded px-2.5 py-1 bg-white text-neutral-800 max-w-md w-full sm:w-auto"
+              aria-label="Selecionar vaga para tailoring"
+            >
+              {jobs.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {j.title} — {j.company} ({j.location})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-neutral-100">
           <div>
             <div className="flex items-center gap-2 text-xs text-neutral-500 mb-1">
@@ -146,6 +171,25 @@ export const TailoringView: React.FC<TailoringViewProps> = ({
               <Download className="w-3.5 h-3.5" />
               <span>{isDownloading ? 'Gerando PDF...' : 'Baixar PDF (ATS)'}</span>
             </button>
+
+            {onDeleteJob && (
+              <button
+                onClick={async () => {
+                  setIsDeleting(true);
+                  try {
+                    await onDeleteJob(job.id);
+                  } finally {
+                    setIsDeleting(false);
+                  }
+                }}
+                disabled={isDeleting}
+                className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 border border-neutral-200 rounded transition-colors disabled:opacity-50"
+                title="Excluir vaga"
+                aria-label="Excluir vaga"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

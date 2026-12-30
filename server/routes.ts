@@ -282,7 +282,13 @@ apiRouter.post(
 apiRouter.delete('/jobs/:id', authMiddleware, async (req: AuthenticatedRequest, res, next) => {
   try {
     const deleted = await jobService.deleteJob(req.user!.id, req.params.id);
-    res.json({ success: deleted });
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Vaga não encontrada.' },
+      });
+    }
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }
